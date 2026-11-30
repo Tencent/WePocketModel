@@ -1,0 +1,13 @@
+{
+  "state": "A hiking backpack",
+  "questions": {
+    "q": {
+      "type": "choice",
+      "instructions": "Choose the product category.",
+      "criteria": {
+        "outdoor": "Outdoor equipment",
+        "kitchen": "Kitchen equipment"
+      }
+    }
+  }
+}

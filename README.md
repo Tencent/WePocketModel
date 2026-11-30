@@ -206,6 +206,10 @@ Actual memory use depends on the input and context length. GGUF weight file size
 
 [Model weights](#model-weights) · [Checkpoint downloads](checkpoints/README.md) · [Inference guide](inference/README.md) · [Runnable examples](examples/README.md)
 
+## LoRA post-training
+
+Train task-specific generation, embedding and JEV adapters with verl, then optionally load them during inference. See the [post-training guide](finetune/README.md) for data examples, configurable rank and commands.
+
 ## Citation
 
 If you find this work useful, please consider citing it:

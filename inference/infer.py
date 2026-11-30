@@ -72,6 +72,21 @@ def main(*, device="cuda:0"):
     parser.add_argument(
         "--task", choices=["generate", "embed", "both", "decision"], default="generate"
     )
+    parser.add_argument(
+        "--lora",
+        type=Path,
+        help="optional WePM task adapter; requires finetune dependencies",
+    )
+    parser.add_argument(
+        "--generation-lora",
+        type=Path,
+        help="generation adapter, including with --task both",
+    )
+    parser.add_argument(
+        "--embedding-lora",
+        type=Path,
+        help="embedding adapter, including with --task both",
+    )
     parser.add_argument("--prompt", help="text input; images are placed before it")
     parser.add_argument("--image", type=Path, action="append", default=[])
     parser.add_argument(
@@ -112,6 +127,27 @@ def main(*, device="cuda:0"):
     )
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
+    if args.lora and (
+        args.task == "both" or args.generation_lora or args.embedding_lora
+    ):
+        parser.error(
+            "use --lora for one task, or named --generation-lora/--embedding-lora for both"
+        )
+    if args.generation_lora and args.task not in ("generate", "both"):
+        parser.error("--generation-lora requires generate or both")
+    if args.embedding_lora and args.task not in ("embed", "both"):
+        parser.error("--embedding-lora requires embed or both")
+    adapters = {}
+    if args.lora:
+        adapters[
+            {"generate": "generation", "embed": "embedding", "decision": "jev"}[
+                args.task
+            ]
+        ] = args.lora
+    if args.generation_lora:
+        adapters["generation"] = args.generation_lora
+    if args.embedding_lora:
+        adapters["embedding"] = args.embedding_lora
     if not 1 <= args.max_new_tokens <= 512 or not 1 <= args.timeout <= 1800:
         parser.error("max-new-tokens must be in [1, 512] and timeout in [1, 1800]")
     if (
@@ -158,6 +194,8 @@ def main(*, device="cuda:0"):
         local_files_only=args.local_files_only,
     )
     backend = "gguf" if (model_dir / "bundle.json").is_file() else "hf"
+    if backend == "gguf" and adapters:
+        parser.error("LoRA adapters currently require the Transformers backend")
     if backend == "gguf" and not is_cpu:
         parser.error("the GGUF backend runs on CPU; use inference/infer_cpu.py")
     if (
@@ -175,7 +213,7 @@ def main(*, device="cuda:0"):
 
     signal.signal(signal.SIGALRM, timeout_handler)
     signal.alarm(args.timeout)
-    model = None
+    model = adapter_runtime = None
     try:
         if backend == "gguf":
             from gguf_runtime import UniModelGGUF
@@ -197,18 +235,49 @@ def main(*, device="cuda:0"):
                 trust_model_code=args.trust_model_code,
             )
             language_precision = str(model.dtype)
+        if adapters:
+            import sys
+
+            sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+            from finetune.infer.runtime import AdapterRuntime
+
+            adapter_runtime = AdapterRuntime(model)
+            for task, path in adapters.items():
+                adapter_runtime.load_adapter(path, name=task, task=task)
         result = {}
         if args.task in ("generate", "both"):
-            result["generation"] = model.generate(content, args.max_new_tokens)
+            result["generation"] = (
+                adapter_runtime.generate(
+                    content,
+                    args.max_new_tokens,
+                    lora="generation" if "generation" in adapters else None,
+                )
+                if adapter_runtime
+                else model.generate(content, args.max_new_tokens)
+            )
         if args.task in ("embed", "both"):
             embedding_dim = (
                 args.embedding_dim
                 if args.embedding_dim is not None
                 else model.config["unimodel_embedding_dim"]
             )
-            result["embedding"] = model.embed(content, dims=[embedding_dim])
+            result["embedding"] = (
+                adapter_runtime.embed(
+                    content,
+                    dims=[embedding_dim],
+                    lora="embedding" if "embedding" in adapters else None,
+                )
+                if adapter_runtime
+                else model.embed(content, dims=[embedding_dim])
+            )
         if args.task == "decision":
-            result["decision"] = model.decide(decision_request, args.image)
+            result["decision"] = (
+                adapter_runtime.decide(decision_request, args.image, lora="jev")
+                if adapter_runtime
+                else model.decide(decision_request, args.image)
+            )
+        if adapters:
+            result["adapters"] = {task: str(path) for task, path in adapters.items()}
         write_json(args.output, result)
         print(
             json.dumps(
@@ -225,6 +294,7 @@ def main(*, device="cuda:0"):
             )
         )
     finally:
+        adapter_runtime = None
         if model is not None and hasattr(model, "close"):
             model.close()
         del model

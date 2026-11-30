@@ -29,3 +29,8 @@ examples/**/results/
 *.gguf
 /.cache/huggingface/
 /results/
+
+.venv-post-train/
+.venv-finetune/
+.pytest_cache/
+.ruff_cache/

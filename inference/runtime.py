@@ -207,7 +207,6 @@ class WePMRuntime:
             spatial_merge_size=self.config["vision_config"]["spatial_merge_size"],
         )
 
-    @torch.inference_mode()
     def _prepare_inputs(self, content, *, task: str):
         if task not in {"generate", "embedding", "decision"}:
             raise ValueError(f"unknown task: {task}")
@@ -240,6 +239,10 @@ class WePMRuntime:
                 ids, grids
             )
         embeddings = self._token_embeddings(ids)
+        # PEFT/checkpointing can require gradients on these otherwise frozen
+        # embedding outputs. Slot/image replacement must not modify a leaf.
+        if embeddings.requires_grad:
+            embeddings = embeddings.clone()
         # Only the appended position is a soft slot. Literal pad tokens in
         # the prompt and generated tokens always retain native embeddings.
         if slot_role is not None:

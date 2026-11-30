@@ -1,0 +1,4 @@
+{"content": "Rewrite as a product title: a cup that keeps tea warm.", "answer": "Insulated Tea Cup"}
+{"content": "Return only the category: a lightweight bag for hiking.", "answer": "Outdoor"}
+{"content": [{"type": "image", "path": "red_square.png"}, {"type": "text", "text": "Describe the colored shape in two words."}], "answer": "Red square"}
+{"content": [{"type": "image", "path": "blue_circle.png"}, {"type": "text", "text": "Describe the colored shape in two words."}], "answer": "Blue circle"}

@@ -1,0 +1,4 @@
+{"query": "keep my drink warm", "positives": ["An insulated tea cup"], "negatives": ["A lightweight hiking bag"]}
+{"query": "carry equipment on a mountain walk", "positives": ["A lightweight hiking bag", "A small backpack for hiking"], "negatives": ["An insulated tea cup"]}
+{"query": "a red square", "positives": [[{"type": "image", "path": "red_square.png"}, {"type": "text", "text": "A geometric shape."}]], "negatives": [[{"type": "image", "path": "blue_circle.png"}, {"type": "text", "text": "A geometric shape."}]]}
+{"query": [{"type": "image", "path": "blue_circle.png"}, {"type": "text", "text": "Find the same shape."}], "positives": ["A blue circle on a white background"], "negatives": ["A red square on a white background"]}

@@ -1,0 +1,4 @@
+{"request": {"state": "A hiking backpack", "questions": {"q": {"type": "choice", "instructions": "Choose the product category.", "criteria": {"outdoor": "Outdoor equipment", "kitchen": "Kitchen equipment"}}}}, "label": "outdoor"}
+{"request": {"state": "This cup keeps tea warm.", "questions": {"q": {"type": "noul", "instructions": "Is this product intended for drinks?"}}}, "label": true}
+{"request": {"state": "The product arrived intact and works perfectly.", "questions": {"q": {"type": "score", "instructions": "Rate customer satisfaction.", "criteria": ["Dissatisfied", "Neutral", "Satisfied"]}}}, "target": {"0": 0.0, "1": 0.1, "2": 0.9}}
+{"request": {"state": "Inspect the picture.", "questions": {"q": {"type": "choice", "instructions": "Choose the visible shape.", "criteria": {"square": "A square", "circle": "A circle"}}}}, "images": ["red_square.png"], "label": "square"}
