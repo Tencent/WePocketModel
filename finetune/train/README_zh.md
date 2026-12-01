@@ -22,7 +22,9 @@ train/
 │   ├── embed.jsonl           # 20 条 RSITMD 文搜图样例
 │   ├── decision.jsonl        # 20 条 RSITMD 场景分类样例
 │   ├── decision_request.json # 场景分类推理请求
-│   └── images/              # 20 张共用训练图像
+│   ├── images/              # 20 张共用训练图像
+│   ├── README.md            # 示例数据格式与 RSITMD 引用说明
+│   └── README_zh.md
 ├── scripts/
 │   ├── generate.sh          # 启动生成任务训练
 │   ├── embed.sh             # 启动检索任务训练

@@ -151,6 +151,9 @@ and 20 original captions** for fine-tuning generation, retrieval, and decision t
 | Embed | `query`, `positives`, optional `negatives` | [embed.jsonl](train/data/embed.jsonl) |
 | Decision / JEV | `request`, `label` or `target`, optional `images` | [decision.jsonl](train/data/decision.jsonl) |
 
+Field-by-field formats, image-path rules, and the RSITMD attribution are documented
+in the [data README](train/data/README.md).
+
 ## Validation
 
 The following experiment demonstrates the effect of LoRA fine-tuning on

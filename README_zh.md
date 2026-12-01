@@ -18,6 +18,8 @@
 
 ## 动态
 
+- **2026-12-01** · WePM 现已支持针对单个任务的[LoRA 微调](finetune/README_zh.md)，累计下载量突破 **15k**。
+
 - **2026-11-25** · WePM 1.0 的 [2B](https://huggingface.co/tencent/WePocketModel1.0-2B-MLX) 和 [4B](https://huggingface.co/tencent/WePocketModel1.0-4B-MLX) 已完成 MLX 适配，支持在 Apple silicon 上推理。
 
 - **2026-11-24** · **WePM 获[机器之心](https://mp.weixin.qq.com/s/uh-WMe_btZcI2qzNl7WOww)报道，并同步上线 [ModelScope](https://www.modelscope.ai/collections/WeChat-Vision/WePocketModel)。**

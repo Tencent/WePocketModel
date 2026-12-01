@@ -139,6 +139,8 @@ python inference/infer.py --model "$BASE" --task decision \
 | Embed | `query`、`positives`，可选 `negatives` | [embed.jsonl](train/data/embed.jsonl) |
 | Decision / JEV | `request`、`label` 或 `target`，可选 `images` | [decision.jsonl](train/data/decision.jsonl) |
 
+字段格式、图像路径规则和 RSITMD 引用说明见[数据说明](train/data/README_zh.md)。
+
 
 ## 效果验证
 

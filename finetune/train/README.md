@@ -25,7 +25,9 @@ train/
 │   ├── embed.jsonl           # 20 RSITMD text-to-image retrieval samples
 │   ├── decision.jsonl        # 20 RSITMD scene classification samples
 │   ├── decision_request.json # scene classification request
-│   └── images/              # 20 shared training images
+│   ├── images/              # 20 shared training images
+│   ├── README.md            # demo data formats and RSITMD attribution
+│   └── README_zh.md
 ├── scripts/
 │   ├── generate.sh          # launch generation training
 │   ├── embed.sh             # launch retrieval training
