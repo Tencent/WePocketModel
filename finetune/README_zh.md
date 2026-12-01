@@ -27,7 +27,9 @@ finetune/
 │   ├── README.md
 │   └── README_zh.md
 ├── infer/
-│   └── runtime.py     # 按请求选择适配器
+│   ├── runtime.py     # 按请求选择适配器
+│   ├── README.md
+│   └── README_zh.md
 ├── requirements.txt
 ├── README.md
 └── README_zh.md
@@ -124,45 +126,8 @@ python inference/infer.py --model "$BASE" --task decision \
 
 重复运行推理时，请更换 `--output` 文件名。
 
-**共享底座，按请求切换适配器：**
-
-完成上述三类任务的训练后，可直接运行以下示例。[AdapterRuntime](infer/runtime.py)
-只加载一次底座，`lora` 指定当前请求使用的适配器，`lora=None` 使用原始底座。
-
-```bash
-python - <<'PY'
-import json
-import os
-from pathlib import Path
-
-from finetune.infer.runtime import AdapterRuntime
-from runtime import UniModelTransformers
-
-run = Path(os.environ["RUN"])
-model = AdapterRuntime(UniModelTransformers(os.environ["BASE"], device="cuda:0"))
-for task in ("generate", "embed", "decision"):
-    model.load_adapter(run / task / "adapter", name=task, task=task)
-
-prompt = [
-    {"type": "image", "path": "finetune/train/data/images/boat_467.png"},
-    {"type": "text", "text": "Describe this aerial image."},
-]
-print(model.generate(prompt, max_new_tokens=64, lora="generate")["text"])
-
-query = [{"type": "text", "text": "Two white boats were floating quietly on the water."}]
-adapted_embedding = model.embed(query, lora="embed")
-base_embedding = model.embed(query, lora=None)
-
-request = json.loads(
-    Path("finetune/train/data/decision_request.json").read_text(encoding="utf-8")
-)
-print(model.decide(
-    request,
-    images=["finetune/train/data/images/boat_467.png"],
-    lora="decision",
-)["answers"])
-PY
-```
+详细参数、输入输出说明及[共享底座，按请求切换适配器](infer/README_zh.md#共享底座按请求切换适配器)
+的完整示例见[推理指南](infer/README_zh.md)。
 
 ## 示例数据
 
@@ -177,7 +142,11 @@ PY
 
 ## 效果验证
 
-以下展示 WePM 在遥感图文检索场景中的微调效果，LoRA使用20张示例图像训练
+以遥感demo数据中的**文本检索图像**任务为例，展示 LoRA 微调前后的效果。
+
+- **LoRA 训练**：冻结 WePM 1.0 4B 底座，仅更新 Embed 任务的 LoRA 参数。
+  以描述为查询、对应图像为正样本，同一 batch 内其他非正样本图像作为负样本，使用对比学习损失训练。
+- **对比方式**：比较未微调的 Qwen3.5-4B、原始 WePM 1.0 4B，以及加载上述 LoRA 的 WePM。
 
 | 模型 | R@1 | R@5 | R@10 |
 | --- | ---: | ---: | ---: |

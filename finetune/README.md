@@ -33,7 +33,9 @@ finetune/
 │   ├── README.md
 │   └── README_zh.md
 ├── infer/
-│   └── runtime.py     # per-request adapter selection
+│   ├── runtime.py     # per-request adapter selection
+│   ├── README.md
+│   └── README_zh.md
 ├── requirements.txt
 ├── README.md
 └── README_zh.md
@@ -135,46 +137,8 @@ python inference/infer.py --model "$BASE" --task decision \
 
 Choose a new `--output` filename when repeating an inference command.
 
-**Share one base model and switch adapters per request:**
-
-After training all three task adapters above, run the following example.
-[AdapterRuntime](infer/runtime.py) loads the base model once. Use `lora` to select
-the adapter for the current request, or `lora=None` to use the original base model.
-
-```bash
-python - <<'PY'
-import json
-import os
-from pathlib import Path
-
-from finetune.infer.runtime import AdapterRuntime
-from runtime import UniModelTransformers
-
-run = Path(os.environ["RUN"])
-model = AdapterRuntime(UniModelTransformers(os.environ["BASE"], device="cuda:0"))
-for task in ("generate", "embed", "decision"):
-    model.load_adapter(run / task / "adapter", name=task, task=task)
-
-prompt = [
-    {"type": "image", "path": "finetune/train/data/images/boat_467.png"},
-    {"type": "text", "text": "Describe this aerial image."},
-]
-print(model.generate(prompt, max_new_tokens=64, lora="generate")["text"])
-
-query = [{"type": "text", "text": "Two white boats were floating quietly on the water."}]
-adapted_embedding = model.embed(query, lora="embed")
-base_embedding = model.embed(query, lora=None)
-
-request = json.loads(
-    Path("finetune/train/data/decision_request.json").read_text(encoding="utf-8")
-)
-print(model.decide(
-    request,
-    images=["finetune/train/data/images/boat_467.png"],
-    lora="decision",
-)["answers"])
-PY
-```
+See the [inference guide](infer/README.md) for parameters, inputs, outputs, and a
+complete example of [sharing one base model and switching adapters per request](infer/README.md#share-one-base-model-and-switch-adapters-per-request).
 
 ## Sample data
 
@@ -189,8 +153,15 @@ and 20 original captions** for fine-tuning generation, retrieval, and decision t
 
 ## Validation
 
-The results below show the effect of fine-tuning WePM for remote-sensing image
-retrieval. The LoRA adapter was trained on 20 demo images.
+The following experiment demonstrates the effect of LoRA fine-tuning on
+**text-to-image retrieval** using RSITMD remote-sensing data.
+
+- **LoRA training:** Freeze the WePM 1.0 4B base and update only the Embed task's
+  LoRA parameters. Use each caption as a query, its paired image as a positive,
+  and other non-positive images in the same batch as negatives for contrastive
+  learning.
+- **Model comparison:** Compare Qwen3.5-4B without fine-tuning, the original
+  WePM 1.0 4B, and WePM with the trained LoRA adapter.
 
 | Model | R@1 | R@5 | R@10 |
 | --- | ---: | ---: | ---: |
