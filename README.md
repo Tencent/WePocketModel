@@ -207,7 +207,7 @@ Actual memory use depends on the input and context length. GGUF weight file size
 ## Fine-tuning
 
 To avoid degrading other task capabilities when adapting a single task, WePM supports LoRA fine-tuning with verl, keeping the shared base model frozen and training separate adapters for generation, retrieval, and decision tasks.
-See the [fine-tuning guide](finetune/README.md) for sample data, training commands, and examples of loading adapters on demand.
+See the [fine-tuning guide](finetune/) for sample data, training commands, and examples of loading adapters on demand.
 
 ## Project resources
 

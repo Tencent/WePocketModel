@@ -205,7 +205,7 @@ python runtime/infer_mlx.py --model . --task decision \
 ## 任务微调
 
 为避免单一任务微调影响其他任务能力，WePM 支持基于 verl 的 LoRA 微调，冻结共享底座权重，为生成、检索和决策任务训练独立适配器。
-提供示例数据、训练命令及按需加载适配器的推理示例，详见[微调指南](finetune/README_zh.md)。
+提供示例数据、训练命令及按需加载适配器的推理示例，详见[微调指南](finetune/)。
 
 ## 项目资源
 
