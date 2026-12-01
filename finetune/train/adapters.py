@@ -1,6 +1,5 @@
-"""Portable, base-bound PEFT adapters; no base weights are exported."""
+"""Task-specific PEFT adapters; no base weights are exported."""
 
-import hashlib
 import json
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -8,13 +7,6 @@ from pathlib import Path
 import torch
 from peft import LoraConfig, get_peft_model, get_peft_model_state_dict
 from safetensors.torch import save_file
-
-from finetune import _runtime  # noqa: F401
-
-# isort: split
-
-from checkpoint import WePMCheckpoint
-from common import sha256
 
 TASKS = ("generation", "embedding", "jev")
 TASK_ALIASES = {
@@ -33,22 +25,6 @@ def canonical_task(task):
         return TASK_ALIASES[task]
     except (KeyError, TypeError) as exc:
         raise ValueError(f"unknown WePM task: {task!r}") from exc
-
-
-def fingerprint(model_dir):
-    """Hash actual checkpoint bytes, including tokenizer and task modules."""
-    checkpoint = WePMCheckpoint(model_dir)
-    names = [
-        "config.json",
-        "tokenizer.json",
-        "tokenizer_config.json",
-        "processor_config.json",
-        "chat_template.jinja",
-        checkpoint.auxiliary_path.name,
-        *checkpoint.backbone_shards,
-    ]
-    hashes = {name: sha256(checkpoint.path / name) for name in sorted(set(names))}
-    return hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
 
 
 def target_modules(model, patterns=None):
@@ -92,7 +68,7 @@ def attach_lora(model, *, rank=16, alpha=None, dropout=0.0, targets=None):
     return get_peft_model(model, config)
 
 
-def adapter_metadata(directory, *, task=None, base_fingerprint=None):
+def adapter_metadata(directory, *, task=None):
     if task is not None:
         task = canonical_task(task)
     directory = Path(directory)
@@ -101,11 +77,6 @@ def adapter_metadata(directory, *, task=None, base_fingerprint=None):
         raise ValueError("not a supported WePM task adapter")
     if task is not None and value["task"] != task:
         raise ValueError(f"adapter task {value['task']} does not match {task}")
-    if (
-        base_fingerprint is not None
-        and value.get("base_fingerprint") != base_fingerprint
-    ):
-        raise ValueError("adapter was trained on a different WePM checkpoint")
     config = LoraConfig.from_pretrained(directory)
     if config.r != value.get("rank") or config.peft_type != "LORA":
         raise ValueError("adapter rank/config mismatch")
@@ -116,7 +87,7 @@ def adapter_metadata(directory, *, task=None, base_fingerprint=None):
     return value
 
 
-def export_adapter(peft_model, directory, *, task, base_fingerprint, base_model):
+def export_adapter(peft_model, directory, *, task, base_model):
     """All ranks participate in DTensor gathers; only rank zero writes."""
     from torch.distributed.tensor import DTensor
 
@@ -145,7 +116,6 @@ def export_adapter(peft_model, directory, *, task, base_fingerprint, base_model)
     metadata = {
         "schema": SCHEMA,
         "task": task,
-        "base_fingerprint": base_fingerprint,
         "base_model": str(base_model),
         "rank": config.r,
         "target_modules": sorted(config.target_modules),

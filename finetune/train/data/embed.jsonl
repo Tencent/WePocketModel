@@ -1,4 +1,20 @@
-{"query": "keep my drink warm", "positives": ["An insulated tea cup"], "negatives": ["A lightweight hiking bag"]}
-{"query": "carry equipment on a mountain walk", "positives": ["A lightweight hiking bag", "A small backpack for hiking"], "negatives": ["An insulated tea cup"]}
-{"query": "a red square", "positives": [[{"type": "image", "path": "red_square.png"}, {"type": "text", "text": "A geometric shape."}]], "negatives": [[{"type": "image", "path": "blue_circle.png"}, {"type": "text", "text": "A geometric shape."}]]}
-{"query": [{"type": "image", "path": "blue_circle.png"}, {"type": "text", "text": "Find the same shape."}], "positives": ["A blue circle on a white background"], "negatives": ["A red square on a white background"]}
+{"query": "Two white boats were floating quietly on the water.", "positives": [[{"type": "image", "path": "images/boat_467.png"}]]}
+{"query": "located between the buildings the stadium has a coloured stand.", "positives": [[{"type": "image", "path": "images/stadium_4219.png"}]]}
+{"query": "The two railways pass through the circular viaduct.", "positives": [[{"type": "image", "path": "images/viaduct_4604.png"}]]}
+{"query": "seven tall buildings with some dark green plants besides .", "positives": [[{"type": "image", "path": "images/commercial_1290.png"}]]}
+{"query": "There are two boats on one side of the big red boat.", "positives": [[{"type": "image", "path": "images/boat_471.png"}]]}
+{"query": "The frame tree of the church", "positives": [[{"type": "image", "path": "images/church_1205.png"}]]}
+{"query": "Three quarters of the gray buildings, roads and plants are connected together.", "positives": [[{"type": "image", "path": "images/center_1037.png"}]]}
+{"query": "Some red cargo ships are moored on both sides of the two-way bridge.", "positives": [[{"type": "image", "path": "images/bridge_917.png"}]]}
+{"query": "Five baseball fields are surrounded by green trees.", "positives": [[{"type": "image", "path": "images/baseballfield_657.png"}]]}
+{"query": "this is a majestic round stadium with a large white roof casting huge shadow on its soccer field .", "positives": [[{"type": "image", "path": "images/stadium_4164.png"}]]}
+{"query": "There are three big tanks.", "positives": [[{"type": "image", "path": "images/storagetanks_4390.png"}]]}
+{"query": "there is a fan shaped baseball field with a bushy tree in its corner .", "positives": [[{"type": "image", "path": "images/baseballfield_692.png"}]]}
+{"query": "the red buildings in the church are closely linked .", "positives": [[{"type": "image", "path": "images/church_1199.png"}]]}
+{"query": "A white dry cargo ship moored on the Black Sea near the striped coast.", "positives": [[{"type": "image", "path": "images/boat_466.png"}]]}
+{"query": "sandflow is submerging this solid desert .", "positives": [[{"type": "image", "path": "images/desert_1621.png"}]]}
+{"query": "There are two round roads on Zhong overpass, which look like the eyes of two owls and are decorated with dense jungle.", "positives": [[{"type": "image", "path": "images/viaduct_4547.png"}]]}
+{"query": "A grey square with a circular belt and many cars in a plant", "positives": [[{"type": "image", "path": "images/square_4082.png"}]]}
+{"query": "Several gray houses surrounded the bare land.", "positives": [[{"type": "image", "path": "images/bareland_610.png"}]]}
+{"query": "the house in the sparsely residential region looks very nice.", "positives": [[{"type": "image", "path": "images/sparseresidential_3788.png"}]]}
+{"query": "Some brown lines like the little roots on the side of the land.", "positives": [[{"type": "image", "path": "images/meadow_2109.png"}]]}

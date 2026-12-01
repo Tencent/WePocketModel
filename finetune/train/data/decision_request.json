@@ -1,12 +1,24 @@
 {
-  "state": "A hiking backpack",
+  "state": "Inspect the aerial image.",
   "questions": {
     "q": {
       "type": "choice",
-      "instructions": "Choose the product category.",
+      "instructions": "Choose the main scene category shown in the image.",
       "criteria": {
-        "outdoor": "Outdoor equipment",
-        "kitchen": "Kitchen equipment"
+        "bareland": "Bare land",
+        "baseballfield": "Baseball field",
+        "boat": "Boats or ships on water",
+        "bridge": "Bridge",
+        "center": "Urban center",
+        "church": "Church",
+        "commercial": "Commercial area",
+        "desert": "Desert",
+        "meadow": "Meadow",
+        "sparseresidential": "Sparse residential area",
+        "square": "Square",
+        "stadium": "Stadium",
+        "storagetanks": "Storage tanks",
+        "viaduct": "Viaduct"
       }
     }
   }

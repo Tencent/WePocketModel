@@ -200,13 +200,14 @@ python runtime/infer_mlx.py --model . --task decision \
 
 实际内存占用取决于输入和上下文长度。GGUF 权重文件大小对应磁盘占用，运行时内存还包括视觉与任务模块、上下文以及工作缓冲区。量化变体和上下文设置见 [GGUF 指南](inference/README.md#gguf-on-cpu)。
 
+## 任务微调
+
+为避免单一任务微调影响其他任务能力，WePM 支持基于 verl 的 LoRA 微调，冻结共享底座权重，为生成、检索和决策任务训练独立适配器。
+提供示例数据、训练命令及按需加载适配器的推理示例，详见[微调指南](finetune/README_zh.md)。
+
 ## 项目资源
 
 [模型权重](#模型权重) · [权重下载指南](checkpoints/README.md) · [推理指南](inference/README.md) · [可运行示例](examples/README.md)
-
-## LoRA 后训练
-
-使用 verl 为生成、嵌入和 JEV 分别训练 LoRA，并在推理时按任务选择启用。数据示例、自定义 rank 和完整命令见[后训练指南](finetune/README_zh.md)。
 
 ## 引用
 

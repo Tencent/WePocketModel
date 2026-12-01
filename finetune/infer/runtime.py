@@ -5,7 +5,7 @@ from threading import RLock
 
 from peft import PeftModel
 
-from finetune.train.adapters import adapter_metadata, fingerprint
+from finetune.train.adapters import adapter_metadata
 
 
 class AdapterRuntime:
@@ -19,18 +19,13 @@ class AdapterRuntime:
         self.runtime = runtime
         self.peft = None
         self.adapters = {}
-        self._fingerprint = None
         self._lock = RLock()
 
     def load_adapter(self, path, *, name, task):
         with self._lock:
             if name in self.adapters:
                 raise ValueError(f"adapter name already registered: {name}")
-            if self._fingerprint is None:
-                self._fingerprint = fingerprint(self.runtime.model_dir)
-            metadata = adapter_metadata(
-                path, task=task, base_fingerprint=self._fingerprint
-            )
+            metadata = adapter_metadata(path, task=task)
             if self.peft is None:
                 self.peft = PeftModel.from_pretrained(
                     self.runtime.model, path, adapter_name=name, is_trainable=False

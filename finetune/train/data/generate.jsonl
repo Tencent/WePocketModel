@@ -1,4 +1,20 @@
-{"content": "Rewrite as a product title: a cup that keeps tea warm.", "answer": "Insulated Tea Cup"}
-{"content": "Return only the category: a lightweight bag for hiking.", "answer": "Outdoor"}
-{"content": [{"type": "image", "path": "red_square.png"}, {"type": "text", "text": "Describe the colored shape in two words."}], "answer": "Red square"}
-{"content": [{"type": "image", "path": "blue_circle.png"}, {"type": "text", "text": "Describe the colored shape in two words."}], "answer": "Blue circle"}
+{"content": [{"type": "image", "path": "images/boat_467.png"}, {"type": "text", "text": "Describe this aerial image."}], "answer": "Two white boats were floating quietly on the water."}
+{"content": [{"type": "image", "path": "images/stadium_4219.png"}, {"type": "text", "text": "Describe this aerial image."}], "answer": "located between the buildings the stadium has a coloured stand."}
+{"content": [{"type": "image", "path": "images/viaduct_4604.png"}, {"type": "text", "text": "Describe this aerial image."}], "answer": "The two railways pass through the circular viaduct."}
+{"content": [{"type": "image", "path": "images/commercial_1290.png"}, {"type": "text", "text": "Describe this aerial image."}], "answer": "seven tall buildings with some dark green plants besides ."}
+{"content": [{"type": "image", "path": "images/boat_471.png"}, {"type": "text", "text": "Describe this aerial image."}], "answer": "There are two boats on one side of the big red boat."}
+{"content": [{"type": "image", "path": "images/church_1205.png"}, {"type": "text", "text": "Describe this aerial image."}], "answer": "The frame tree of the church"}
+{"content": [{"type": "image", "path": "images/center_1037.png"}, {"type": "text", "text": "Describe this aerial image."}], "answer": "Three quarters of the gray buildings, roads and plants are connected together."}
+{"content": [{"type": "image", "path": "images/bridge_917.png"}, {"type": "text", "text": "Describe this aerial image."}], "answer": "Some red cargo ships are moored on both sides of the two-way bridge."}
+{"content": [{"type": "image", "path": "images/baseballfield_657.png"}, {"type": "text", "text": "Describe this aerial image."}], "answer": "Five baseball fields are surrounded by green trees."}
+{"content": [{"type": "image", "path": "images/stadium_4164.png"}, {"type": "text", "text": "Describe this aerial image."}], "answer": "this is a majestic round stadium with a large white roof casting huge shadow on its soccer field ."}
+{"content": [{"type": "image", "path": "images/storagetanks_4390.png"}, {"type": "text", "text": "Describe this aerial image."}], "answer": "There are three big tanks."}
+{"content": [{"type": "image", "path": "images/baseballfield_692.png"}, {"type": "text", "text": "Describe this aerial image."}], "answer": "there is a fan shaped baseball field with a bushy tree in its corner ."}
+{"content": [{"type": "image", "path": "images/church_1199.png"}, {"type": "text", "text": "Describe this aerial image."}], "answer": "the red buildings in the church are closely linked ."}
+{"content": [{"type": "image", "path": "images/boat_466.png"}, {"type": "text", "text": "Describe this aerial image."}], "answer": "A white dry cargo ship moored on the Black Sea near the striped coast."}
+{"content": [{"type": "image", "path": "images/desert_1621.png"}, {"type": "text", "text": "Describe this aerial image."}], "answer": "sandflow is submerging this solid desert ."}
+{"content": [{"type": "image", "path": "images/viaduct_4547.png"}, {"type": "text", "text": "Describe this aerial image."}], "answer": "There are two round roads on Zhong overpass, which look like the eyes of two owls and are decorated with dense jungle."}
+{"content": [{"type": "image", "path": "images/square_4082.png"}, {"type": "text", "text": "Describe this aerial image."}], "answer": "A grey square with a circular belt and many cars in a plant"}
+{"content": [{"type": "image", "path": "images/bareland_610.png"}, {"type": "text", "text": "Describe this aerial image."}], "answer": "Several gray houses surrounded the bare land."}
+{"content": [{"type": "image", "path": "images/sparseresidential_3788.png"}, {"type": "text", "text": "Describe this aerial image."}], "answer": "the house in the sparsely residential region looks very nice."}
+{"content": [{"type": "image", "path": "images/meadow_2109.png"}, {"type": "text", "text": "Describe this aerial image."}], "answer": "Some brown lines like the little roots on the side of the land."}

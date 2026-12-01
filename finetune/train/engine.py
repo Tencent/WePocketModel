@@ -4,8 +4,6 @@ from contextlib import nullcontext
 from types import SimpleNamespace
 
 import torch
-from peft import set_peft_model_state_dict
-from peft.utils.save_and_load import load_peft_weights
 from verl.trainer.config import CheckpointConfig
 from verl.workers.config import FSDPEngineConfig, FSDPOptimizerConfig
 from verl.workers.engine.fsdp.transformer_impl import FSDPEngine
@@ -40,12 +38,11 @@ class WePMEngine(FSDPEngine):
         super().__init__(model_config, engine_config, optim_config, CheckpointConfig())
 
     def initialize(self):
-        # The base engine owns FSDP wrapping, optimizer and scheduling. Checkpoints below
-        # contain adapter/optimizer state only, so the frozen 2B/4B base is never re-exported.
+        # verl owns FSDP wrapping, the optimizer and scheduling; we export only LoRA.
         self._build_model_optimizer()
 
     def _build_module(self):
-        model = WePMTrainModel.from_directory(
+        return WePMTrainModel.from_directory(
             self.args.model,
             rank=self.args.lora_rank,
             alpha=self.args.lora_alpha,
@@ -56,14 +53,6 @@ class WePMEngine(FSDPEngine):
             embedding_dims=self.args.embedding_dims,
             gradient_checkpointing=not self.args.no_gradient_checkpointing,
         )
-        if self.args.resume:
-            state = load_peft_weights(str(self.args.resume / "adapter"), device="cpu")
-            result = set_peft_model_state_dict(model.backbone, state)
-            if result.unexpected_keys:
-                raise ValueError(
-                    f"unexpected resumed adapter keys: {result.unexpected_keys}"
-                )
-        return model
 
     def _build_lora_module(self, module):
         # The native WePM wrapper already injected PEFT into its language backbone.
@@ -83,8 +72,7 @@ class WePMEngine(FSDPEngine):
             raise FloatingPointError("nonfinite training loss")
         return loss, {"loss": float(loss.detach())}
 
-    def forward_backward_batch(self, rows, *, scale=1.0, forward_only=False):
-        loss, metrics = self.forward_step(rows, forward_only=forward_only)
-        if not forward_only:
-            (loss * scale).backward()
+    def forward_backward_batch(self, rows, *, scale=1.0):
+        loss, metrics = self.forward_step(rows)
+        (loss * scale).backward()
         return metrics

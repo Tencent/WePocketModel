@@ -2,50 +2,49 @@
 
 English | [简体中文](README_zh.md)
 
-Post-training for WePM's **generate**, **embed**, and **decision (JEV)** tasks,
-using verl and PEFT. Obtain the base weights separately; training exports only
-LoRA adapters.
+WePM fine-tuning supports **generation (Generate)**, **retrieval (Embed)**, and
+**decision-making (Decision / JEV)**. Sample data, training commands, and inference
+examples cover the workflow from data preparation and LoRA fine-tuning to using
+trained adapters.
 
-## Why LoRA
+## Overview
 
-LoRA keeps one frozen base model shared across tasks. Each request can select
-its task adapter or use the original base without merging weights.
+WePM supports generation, retrieval, and decision-making with a shared base model.
+Updating the base parameters for a single task may degrade performance on other
+tasks. LoRA keeps the base weights frozen and trains only task-specific low-rank
+update matrices. At inference time, enable the adapter for the requested task as
+needed. Other tasks can use the original base model or their own adapters,
+preserving the base model's capabilities while allowing each task to be customized
+independently.
 
 ## Layout
 
 ```text
 finetune/
 ├── train/
-│   ├── configs/       # generate.json, embed.json, decision.json
-│   ├── data/
-│   │   ├── generate.jsonl
-│   │   ├── embed.jsonl
-│   │   ├── decision.jsonl
-│   │   └── rsitmd/
-│   │       ├── train.jsonl    # 500 training pairs
-│   │       ├── test.jsonl     # 100 test images
-│   │       └── images/       # remote-sensing images
-│   ├── scripts/       # generate.sh, embed.sh, decision.sh
+│   ├── configs/      # default task settings
+│   ├── data/         # sample data
+│   ├── scripts/      # task launch scripts
 │   ├── __main__.py    # training entry point
 │   ├── dataset.py     # JSONL loading
 │   ├── model.py       # native task losses
 │   ├── engine.py      # verl FSDP2 training
-│   └── adapters.py    # LoRA setup and export
+│   ├── adapters.py    # LoRA setup and export
+│   ├── README.md
+│   └── README_zh.md
 ├── infer/
-│   ├── __main__.py           # inference entry point
-│   ├── runtime.py            # per-request adapter selection
-│   ├── retrieval.py          # retrieval evaluation
-│   └── compare_retrieval.py  # comparison report
-├── tests/
+│   └── runtime.py     # per-request adapter selection
 ├── requirements.txt
 ├── README.md
 └── README_zh.md
 ```
 
+See [train/README.md](train/README.md) for the detailed training directory layout.
+
 ## Training
 
 Use Python 3.10, a BF16-capable NVIDIA GPU, and a complete Transformers-format
-WePM 1.0 2B/4B checkpoint. Run commands from the repository root.
+WePM 1.0 2B/4B checkpoint. Run all commands from the repository root.
 
 ```bash
 python3.10 -m venv .venv-finetune
@@ -56,106 +55,148 @@ python -m pip install torch==2.10.0 torchvision==0.25.0 \
 python -m pip install -r finetune/requirements.txt
 ```
 
-Task settings live in [train/configs/](train/configs/); CLI arguments override
-them. **Rank defaults to 16**; use `--lora-rank 8` to change it.
+Default task settings are in [train/configs/](train/configs/); command-line
+arguments override them. **LoRA rank defaults to 16** and can be customized with
+options such as `--lora-rank 8`.
 
-Train the RSITMD embedding demo on four GPUs:
+Set `BASE` to your local checkpoint directory and choose an output directory.
+Use a new `RUN` for each training run:
 
 ```bash
 export BASE=/path/to/WePocketModel1.0-4B
-export DATA=finetune/train/data/rsitmd
-export RUN=finetune/outputs/rsitmd-demo
-
-CUDA_VISIBLE_DEVICES=0,1,2,3 NPROC_PER_NODE=4 \
-  bash finetune/train/scripts/embed.sh \
-  --model "$BASE" --data "$DATA/train.jsonl" --output "$RUN/train" \
-  --epochs 3 --batch-size 10 --save-every 13
+export RUN=finetune/outputs/demo
 ```
 
-For your own data, replace `--data`. Generation and JEV use
-`generate.sh` and `decision.sh` in the same scripts directory.
-Use a fresh output directory for each run. Embedding without explicit negatives
-needs at least two distinct candidate images per GPU microbatch.
+**Generate (one GPU):**
 
-The complete training parameters are listed below. Defaults use the bundled
-task profiles; the example above overrides epochs, batch size, and save interval.
+```bash
+CUDA_VISIBLE_DEVICES=0 NPROC_PER_NODE=1 \
+  bash finetune/train/scripts/generate.sh \
+  --model "$BASE" --data finetune/train/data/generate.jsonl \
+  --output "$RUN/generate" --epochs 1 --batch-size 1
+```
 
-| Parameter | Default | Description |
-| --- | --- | --- |
-| `--task` | Required; supplied by the task script | `generate`, `embed`, or `decision`; aliases: `generation`, `embedding`, `jev`. |
-| `--config` | `finetune/train/configs/<task>.json` | JSON task profile; explicit CLI values override its settings. |
-| `--model` | Required | Public WePM model ID or complete local checkpoint directory. |
-| `--revision` | Hub default revision | Pin the Hub model to a branch, tag, or commit. |
-| `--local-files-only` | Off | Resolve the model using local files/cache only. |
-| `--data` | Required | Training JSONL file for the selected task. |
-| `--validation-data` | Unset | Optional JSONL file for loss evaluation after training. |
-| `--output` | Required | New run directory; existing directories are rejected. |
-| `--lora-rank` | `16` | Positive LoRA rank; when resuming, an omitted rank is read from the saved adapter. |
-| `--lora-alpha` | `2 * rank` | Positive LoRA scaling parameter. |
-| `--lora-dropout` | `0.0` | LoRA dropout probability in `[0, 1)`. |
-| `--target-modules` | `model.language_model.layers.*` | Comma-separated name patterns for language-block linear layers. |
-| `--epochs` | `1` | Number of training epochs. |
-| `--batch-size` | `1` | Examples per GPU per microbatch. |
-| `--gradient-accumulation` | `1` | Microbatches accumulated per optimizer step. |
-| `--lr` | `1e-4` | Learning rate. |
-| `--warmup-ratio` | `0.03` | Fraction of scheduled optimizer steps used for warmup, in `[0, 1)`. |
-| `--max-length` | `2048` | Token limit including image/slot tokens and generation targets; overlong examples are rejected. |
-| `--max-steps` | Unset | Total optimizer-step limit; stops early without changing the epoch-based LR schedule. |
-| `--save-every` | `100` | Checkpoint interval in optimizer steps; the final step is also saved. |
-| `--resume` | Unset | Resume from a completed `checkpoints/step-XXXXXX` directory created by this trainer; requires the same data, base, training configuration, and GPU process count. |
-| `--temperature` | `0.05` | Temperature for embedding contrastive loss. |
-| `--embedding-dims` | Full checkpoint dimension | Comma-separated supported MRL dimensions for embedding loss. |
-| `--seed` | `42` | Random and data-shuffling seed. |
-| `--no-gradient-checkpointing` | Off | Disable gradient checkpointing, which is enabled by default. |
-| `-h`, `--help` | — | Show command-line help and exit. |
+**Embed (retrieval, one GPU):**
 
-GPU launch settings for the task scripts:
+```bash
+CUDA_VISIBLE_DEVICES=0 NPROC_PER_NODE=1 \
+  bash finetune/train/scripts/embed.sh \
+  --model "$BASE" --data finetune/train/data/embed.jsonl \
+  --output "$RUN/embed" \
+  --epochs 3 --batch-size 4
+```
 
-| Environment variable | Default | Description |
-| --- | --- | --- |
-| `CUDA_VISIBLE_DEVICES` | All available GPUs | Select visible GPUs, for example `0,1,2,3`. |
-| `NPROC_PER_NODE` | `1` | Number of local GPU workers; set to the number of GPUs to use. |
+**Decision / JEV (four GPUs):**
+
+```bash
+CUDA_VISIBLE_DEVICES=0,1,2,3 NPROC_PER_NODE=4 \
+  bash finetune/train/scripts/decision.sh \
+  --model "$BASE" --data finetune/train/data/decision.jsonl \
+  --output "$RUN/decision" --epochs 1 --batch-size 1
+```
+
+See [training parameters](train/README.md#training-parameters) for the full
+parameter list and GPU launch settings.
 
 ## Inference with adapters
 
+Use `python inference/infer.py` for inference. Pass `--lora` to load the task's
+adapter, or omit it to use the original base model. The examples below use the
+`BASE` and `RUN` settings above to load the trained adapters. Results are saved
+to the JSON file specified by `--output`.
+
+**Generate:**
+
 ```bash
-python -m finetune.infer --model "$BASE" --task embed \
-  --lora "$RUN/train/adapter" --prompt "A port with cargo ships." \
-  --output "$RUN/example.json"
+python inference/infer.py --model "$BASE" --task generate \
+  --lora "$RUN/generate/adapter" \
+  --image finetune/train/data/images/boat_467.png \
+  --prompt "Describe this aerial image." \
+  --max-new-tokens 64 --output "$RUN/generate/result.json"
 ```
 
-Omit `--lora` to use the base. Select `generate` or `decision` for
-other tasks; JEV takes `--decision-json` with an inference request.
-For one resident model, [AdapterRuntime](infer/runtime.py) selects a named
-adapter per call; `lora=None` uses the base.
+**Embed:**
+
+```bash
+python inference/infer.py --model "$BASE" --task embed \
+  --lora "$RUN/embed/adapter" --prompt "Two white boats were floating quietly on the water." \
+  --output "$RUN/embed/result.json"
+```
+
+**Decision / JEV:**
+
+```bash
+python inference/infer.py --model "$BASE" --task decision \
+  --lora "$RUN/decision/adapter" \
+  --decision-json finetune/train/data/decision_request.json \
+  --image finetune/train/data/images/boat_467.png \
+  --output "$RUN/decision/result.json"
+```
+
+Choose a new `--output` filename when repeating an inference command.
+
+**Share one base model and switch adapters per request:**
+
+After training all three task adapters above, run the following example.
+[AdapterRuntime](infer/runtime.py) loads the base model once. Use `lora` to select
+the adapter for the current request, or `lora=None` to use the original base model.
+
+```bash
+python - <<'PY'
+import json
+import os
+from pathlib import Path
+
+from finetune.infer.runtime import AdapterRuntime
+from runtime import UniModelTransformers
+
+run = Path(os.environ["RUN"])
+model = AdapterRuntime(UniModelTransformers(os.environ["BASE"], device="cuda:0"))
+for task in ("generate", "embed", "decision"):
+    model.load_adapter(run / task / "adapter", name=task, task=task)
+
+prompt = [
+    {"type": "image", "path": "finetune/train/data/images/boat_467.png"},
+    {"type": "text", "text": "Describe this aerial image."},
+]
+print(model.generate(prompt, max_new_tokens=64, lora="generate")["text"])
+
+query = [{"type": "text", "text": "Two white boats were floating quietly on the water."}]
+adapted_embedding = model.embed(query, lora="embed")
+base_embedding = model.embed(query, lora=None)
+
+request = json.loads(
+    Path("finetune/train/data/decision_request.json").read_text(encoding="utf-8")
+)
+print(model.decide(
+    request,
+    images=["finetune/train/data/images/boat_467.png"],
+    lora="decision",
+)["answers"])
+PY
+```
 
 ## Sample data
 
-Prepare one JSON object per line; image paths are relative to the JSONL file.
+The remote-sensing demo contains **20 training images
+and 20 original captions** for fine-tuning generation, retrieval, and decision tasks.
 
 | Task | Fields | Example |
 | --- | --- | --- |
 | Generate | `content`, `answer` | [generate.jsonl](train/data/generate.jsonl) |
 | Embed | `query`, `positives`, optional `negatives` | [embed.jsonl](train/data/embed.jsonl) |
-| Decision / JEV | `request`, `label` or `target` | [decision.jsonl](train/data/decision.jsonl) |
-
-The ready-to-use [RSITMD demo](train/data/rsitmd/README.md) contains **500 training
-image-caption pairs and 100 test images**, with no validation split. Test images
-retain five original captions each. Training and test image groups are separate;
-images and captions are included under `train/data/rsitmd/`. No generator is needed.
+| Decision / JEV | `request`, `label` or `target`, optional `images` | [decision.jsonl](train/data/decision.jsonl) |
 
 ## Validation
 
-The RSITMD demo uses 500 training image-caption pairs. All three setups are
-evaluated on the same 100 test images and 472 unique caption queries.
-Text-to-image Recall (%):
+The results below show the effect of fine-tuning WePM for remote-sensing image
+retrieval. The LoRA adapter was trained on 20 demo images.
 
 | Model | R@1 | R@5 | R@10 |
 | --- | ---: | ---: | ---: |
-| Qwen3.5-4B (generative baseline) | 0.85 | 5.72 | 10.38 |
-| WePM 1.0 4B | 19.49 | 51.91 | 69.70 |
-| WePM 1.0 4B + LoRA | **43.22** | **80.30** | **88.77** |
+| Qwen3.5-4B | 2.13 | 11.91 | 22.55 |
+| WePM 1.0 4B | 28.94 | 70.64 | 83.40 |
+| WePM 1.0 4B + LoRA | **42.55** | **83.40** | **95.32** |
 
-On this demo subset, LoRA improves WePM's R@1 from **19.49% to 43.22%**
-(**+23.73 percentage points**), demonstrating improved remote-sensing retrieval
-with task-specific fine-tuning.
+On this demo subset, LoRA improves WePM's R@1 from **28.94% to 42.55%**,
+a gain of **13.62 percentage points**.
