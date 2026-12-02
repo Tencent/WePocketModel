@@ -17,6 +17,14 @@ needed. Other tasks can use the original base model or their own adapters,
 preserving the base model's capabilities while allowing each task to be customized
 independently.
 
+<p align="center">
+  <img src="../assert/wepm_finetune.png" width="1000" alt="WePM fine-tuning: one frozen shared base with optional task-specific LoRA adapters, trained independently and selected per request">
+</p>
+
+You do not need adapters for all three tasks. Fine-tune only the task you care
+about, or train each one separately; any task without an adapter still runs on
+the original base model.
+
 ## Layout
 
 ```text
