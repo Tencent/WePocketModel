@@ -18,7 +18,7 @@
     h1, h2, h3, p { margin: 0; }
     @font-face { font-family: 'Tencent Sans W7'; src: url('./assert/TencentSansW7.ttf') format('truetype'); font-style: normal; font-weight: 700; font-display: swap; }
     h1, h2, h3 { text-wrap: balance; }
-    h1, h2, h3, .brand { font-family: 'Tencent Sans W7', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-weight: 700; }
+    h1, h2, h3, .brand, .affiliation > span, .footer-links > span { font-family: 'Tencent Sans W7', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-weight: 700; }
     svg, img, video { display: block; }
     svg { flex: none; }
     .icon { width: 1.15em; height: 1.15em; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -322,7 +322,7 @@
           </div>
           <p class="benchmark-original"><a href="assert/performance.png" data-zh="查看基准评测原图">View original benchmark figure</a></p>
         </div>
-        <figure class="result" id="benchmark-fallback"><a href="assert/performance.png" aria-label="Open the original benchmark figure" data-zh-aria-label="查看基准评测原图"><img src="assert/performance.png" width="11520" height="3870" loading="lazy" alt="Benchmark results for WePM and comparison models across the three capability families" data-zh-alt="WePM 和对比模型在三类能力上的基准评测结果"></a><figcaption><strong data-zh="基准评测。">Benchmark coverage.</strong> <span data-zh="在报告纳入对比的模型中，WePM-4B 在三类能力的汇总得分中均排名第一。">WePM-4B leads all three capability families by aggregate score among the models compared in the report.</span></figcaption></figure>
+        <figure class="result" id="benchmark-fallback"><a href="assert/performance.png" aria-label="Open the original benchmark figure" data-zh-aria-label="查看基准评测原图"><img src="assert/performance.png" width="11520" height="3870" loading="lazy" alt="Benchmark results for WePM and comparison models across the three capability families" data-zh-alt="WePM 和对比模型在三类能力上的基准评测结果"></a><figcaption><strong data-zh="基准评测。">Benchmark coverage.</strong> <span data-zh="在报告纳入对比的模型中，WePM-4B 在三类能力的汇总得分中平均排名第一。">Among the models compared in the report, WePM-4B ranks first by average rank across the three capability families, using the aggregate score for each family.</span></figcaption></figure>
         <section class="result-subsection" aria-labelledby="memory-heading">
           <h3 id="memory-heading" data-zh="异构能力密度：性能与内存对比">Heterogeneous capability density: quality and memory</h3>
           <figure class="result result-memory">
@@ -457,7 +457,7 @@
           const revealId = `ring-reveal-${family}-${index}`;
           const clip = svg('clipPath', { id: revealId });
           const reveal = svg('circle', { class: 'ring-reveal', cx: center, cy: center, r: outer + 1, style: `--sector-delay: ${Math.round(720 * index / Math.max(1, lastSector))}ms` });
-          if (index === lastSector) reveal.addEventListener('animationend', () => node.classList.add('is-ring-revealed'), { once: true });
+          if (index === lastSector) reveal.addEventListener('animationend', () => node.classList.add('is-ring-revealed'));
           clip.append(reveal);
           defs.append(clip);
           const group = svg('g', {
@@ -617,17 +617,29 @@
       };
       const targets = [list, ...[...charts.values()].map(chart => chart.node)];
       if ('IntersectionObserver' in window) {
-        const observer = new IntersectionObserver((entries, viewport) => {
-          entries.filter(entry => entry.isIntersecting && entry.intersectionRatio >= .2).forEach(({ target }) => {
-            reveal(target);
-            viewport.unobserve(target);
-          });
-        }, { threshold: .2 });
+        const observer = new IntersectionObserver(entries => {
+          for (const { target, isIntersecting, intersectionRatio } of entries) {
+            const visible = target.classList.contains('is-visible');
+            if (isIntersecting && intersectionRatio >= .2 && !visible) {
+              reveal(target);
+            } else if (!isIntersecting && visible) {
+              target.classList.remove('is-visible', 'is-ring-revealed');
+              if (target === list) animateScores();
+            }
+          }
+        }, { threshold: [0, .2] });
         targets.forEach(target => observer.observe(target));
       } else {
         targets.forEach(reveal);
       }
-      reduceMotion.addEventListener('change', animateScores);
+      reduceMotion.addEventListener('change', () => {
+        if (reduceMotion.matches) {
+          for (const { node } of charts.values()) {
+            if (node.classList.contains('is-visible')) node.classList.add('is-ring-revealed');
+          }
+        }
+        animateScores();
+      });
     }
     initBenchmarks().catch(error => console.warn('Benchmark explorer is unavailable:', error));
   </script>
