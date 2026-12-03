@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="WePocketModel unifies multimodal retrieval, generation, and structured decisions in one compact 2B or 4B vision-language model.">
+  <meta name="description" data-zh-content="WePocketModel 是面向端侧应用的统一多模态模型，在同一个 2B 或 4B 视觉语言主干上支持检索、生成和结构化决策。" content="WePocketModel unifies multimodal retrieval, generation, and structured decisions in one compact 2B or 4B vision-language model.">
   <meta name="theme-color" content="#101411">
-  <title>WePocketModel — One model, three capabilities</title>
+  <title data-zh="WePocketModel — 一个模型，三类能力">WePocketModel — One model, three capabilities</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23d3fa99'/%3E%3Cpath d='M8 11l4 10 4-7 4 7 4-10' fill='none' stroke='%23101411' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <style>
     :root { color-scheme: dark; --bg: #101411; --panel: #171e18; --line: #303b32; --text: #f0f4ec; --muted: #b1bdb0; --dim: #8d9d8e; --lime: #d3fa99; --mint: #9ce0c0; --violet: #d1bfff; --mono: ui-monospace, SFMono-Regular, Consolas, monospace; }
@@ -43,7 +43,8 @@
     .release { display: inline-flex; align-items: center; gap: 9px; padding: 5px 10px; border: 1px solid #40583a; border-radius: 5px; background: #1e2a1c; }
     .release::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 12px #c8ff8499; }
     h1 { font-size: clamp(2.65rem, 6.25vw, 5.25rem); line-height: .99; letter-spacing: -.075em; margin-top: 24px; }
-    h1 span { color: var(--lime); display: block; }
+    h1 span { display: block; }
+    h1 span + span { color: var(--lime); }
     .lead { color: var(--muted); font-size: clamp(1rem, 2vw, 1.145rem); max-width: 48ch; margin-top: 23px; }
     .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
     .diagram { overflow: hidden; min-width: 0; border: 1px solid #3a493b; border-radius: 16px; background: #151c16; box-shadow: 0 22px 70px #080e0870; }
@@ -91,9 +92,17 @@
     .model { padding: 21px 24px; }
     .model + .model { border-left: 1px solid var(--line); }
     .model h3 { font-size: 1.28rem; letter-spacing: -.04em; margin-bottom: 10px; }
-    .model a, .docs a { color: var(--lime); }
-    .model nav, .docs { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .89rem; }
-    .docs { margin-top: 16px; }
+    .model a, .guide-title { color: var(--lime); }
+    .model nav { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .89rem; }
+    .docs { display: grid; gap: 8px; margin-top: 16px; }
+    .guide { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 13px 16px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); text-decoration: none; }
+    .guide:hover { border-color: var(--dim); }
+    .guide-title { display: block; text-decoration: underline; font-weight: 650; }
+    .guide-description { display: block; color: var(--muted); font-size: .84rem; }
+    .header-actions { display: flex; align-items: center; gap: 8px; }
+    .language-switch { background: transparent; cursor: pointer; padding-inline: 12px; }
+    .language-switch[hidden] { display: none; }
+    :lang(zh-Hans) h1, :lang(zh-Hans) h2, :lang(zh-Hans) h3 { letter-spacing: normal; line-height: 1.18; }
     footer .wrap { display: flex; align-items: center; justify-content: space-between; gap: 15px; padding-block: 25px; }
     .footer-links { display: flex; flex-wrap: wrap; gap: 8px 16px; color: var(--muted); font-size: .83rem; }
     @media (max-width: 840px) {
@@ -104,7 +113,8 @@
       .wrap { width: calc(100% - 32px); }
       .site-header .wrap { min-height: 0; flex-wrap: wrap; gap: 11px 16px; padding-block: 12px; }
       .site-header .links { order: 3; width: 100%; gap: 17px; }
-      .site-header .button { margin-left: auto; }
+      .header-actions { margin-left: auto; }
+      .header-actions .button { padding-inline: 10px; }
       .facts { grid-template-columns: repeat(2, 1fr); }
       .facts div { padding: 13px 8px 13px 14px; }
       .facts div:nth-child(3) { border-left: 0; padding-left: 0; }
@@ -128,137 +138,174 @@
     <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 2l2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5L12 2Z"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5 10 17l9-10"/><rect x="2.5" y="2.5" width="19" height="19" rx="5"/></symbol>
   </svg>
-  <a class="skip" href="#main">Skip to content</a>
+  <a class="skip" href="#main" data-zh="跳转到正文">Skip to content</a>
   <header class="site-header" id="top">
     <div class="wrap">
       <a class="brand" href="#top"><span class="mark"><svg class="icon" aria-hidden="true"><use href="#i-mark"/></svg></span>WePocketModel</a>
-      <nav class="links" aria-label="Sections"><a href="#capabilities">Capabilities</a><a href="#demos">Demos</a><a href="#results">Results</a><a href="#models">Models</a></nav>
-      <a class="button" href="https://github.com/Tencent/WePocketModel">GitHub <svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
+      <nav class="links" aria-label="Sections" data-zh-aria-label="页面导航"><a href="#capabilities" data-zh="模型能力">Capabilities</a><a href="#demos" data-zh="应用演示">Demos</a><a href="#results" data-zh="评测结果">Results</a><a href="#models" data-zh="模型下载">Models</a></nav>
+      <div class="header-actions">
+        <button class="button language-switch" type="button" lang="zh-Hans" hidden>中文</button>
+        <a class="button" href="https://github.com/Tencent/WePocketModel">GitHub <svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
+      </div>
     </div>
   </header>
   <main id="main">
     <section class="hero" aria-labelledby="headline">
       <div class="wrap hero-grid">
         <div>
-          <p class="kicker release">WePM 1.0 · Open source</p>
-          <h1 id="headline">One model.<span>Three capabilities.</span></h1>
-          <p class="lead">WePocketModel brings multimodal retrieval, generation, and structured decisions together in one compact vision-language model for on-device applications.</p>
+          <p class="kicker release" data-zh="WePM 1.0 · 开源发布">WePM 1.0 · Open source</p>
+          <h1 id="headline"><span data-zh="一个模型">One model.</span> <span data-zh="三类能力">Three capabilities.</span></h1>
+          <p class="lead" data-zh="WePocketModel 将多模态检索、生成与结构化决策整合到一个紧凑的视觉语言模型中，面向端侧应用。">WePocketModel brings multimodal retrieval, generation, and structured decisions together in one compact vision-language model for on-device applications.</p>
           <div class="hero-actions">
-            <a class="button primary" href="#capabilities">Explore capabilities <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
-            <a class="button" href="https://arxiv.org/abs/2611.27365">Technical report <svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
+            <a class="button primary" href="#capabilities"><span data-zh="探索模型能力">Explore capabilities</span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+            <a class="button" href="https://arxiv.org/abs/2611.27365"><span data-zh="技术报告">Technical report</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
           </div>
         </div>
         <div class="diagram">
-          <div class="diagram-bar"><span>Unified model architecture</span><span>2B / 4B</span></div>
+          <div class="diagram-bar"><span data-zh="统一模型架构">Unified model architecture</span><span>2B / 4B</span></div>
           <svg viewBox="0 0 520 314" role="img" aria-labelledby="diagram-title diagram-desc">
-            <title id="diagram-title">One shared backbone for three capabilities</title>
-            <desc id="diagram-desc">Image and text inputs feed one vision-language backbone, which supports multimodal embeddings, generated text, and structured decisions.</desc>
+            <title id="diagram-title" data-zh="三类能力共用一个主干">One shared backbone for three capabilities</title>
+            <desc id="diagram-desc" data-zh="视觉语言主干接收图像和文本输入，支持多模态嵌入、文本生成和结构化决策。">Image and text inputs feed one vision-language backbone, which supports multimodal embeddings, generated text, and structured decisions.</desc>
             <defs>
               <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0v20" fill="none" stroke="#263229" stroke-width="1"/></pattern>
               <radialGradient id="glow"><stop stop-color="#789b50" stop-opacity=".27"/><stop offset="1" stop-color="#789b50" stop-opacity="0"/></radialGradient>
             </defs>
             <path fill="url(#grid)" d="M0 0h520v314H0z"/><ellipse cx="232" cy="157" rx="200" ry="151" fill="url(#glow)"/>
-            <text x="25" y="31" font-size="11" letter-spacing="1" fill="#aab7a9">INPUT</text>
-            <text x="347" y="31" font-size="11" letter-spacing="1" fill="#aab7a9">CAPABILITIES</text>
+            <text x="25" y="31" font-size="11" letter-spacing="1" fill="#aab7a9" data-zh="输入">INPUT</text>
+            <text x="347" y="31" font-size="11" letter-spacing="1" fill="#aab7a9" data-zh="模型能力">CAPABILITIES</text>
             <g fill="none" stroke-width="1.4">
               <path d="M117 132h18l19 25m-37 25h18l19-25" stroke="#779377"/>
               <path d="M309 157h14l24-68" stroke="#9ce0c0"/><path d="M309 157h38" stroke="#d3fa99"/><path d="M309 157h14l24 68" stroke="#d1bfff"/>
             </g>
             <g font-size="12" fill="#eff4ed">
-              <rect x="25" y="113" width="92" height="38" rx="7" fill="#1b251d" stroke="#445446"/><text x="71" y="137" text-anchor="middle">Image</text>
-              <rect x="25" y="163" width="92" height="38" rx="7" fill="#1b251d" stroke="#445446"/><text x="71" y="187" text-anchor="middle">Text</text>
+              <rect x="25" y="113" width="92" height="38" rx="7" fill="#1b251d" stroke="#445446"/><text x="71" y="137" text-anchor="middle" data-zh="图像">Image</text>
+              <rect x="25" y="163" width="92" height="38" rx="7" fill="#1b251d" stroke="#445446"/><text x="71" y="187" text-anchor="middle" data-zh="文本">Text</text>
               <rect x="154" y="101" width="155" height="112" rx="13" fill="#223325" stroke="#94b579"/>
               <text x="231.5" y="151" fill="#d3fa99" font-size="22" font-weight="700" text-anchor="middle">WePM</text>
-              <text x="231.5" y="175" fill="#ceddce" font-size="10" text-anchor="middle">SHARED BACKBONE</text>
-              <rect x="347" y="66" width="148" height="46" rx="8" fill="#1c2d25" stroke="#507b66"/><text x="421" y="93" text-anchor="middle" fill="#9ce0c0">01 · Represent</text>
-              <rect x="347" y="134" width="148" height="46" rx="8" fill="#27301e" stroke="#6d814c"/><text x="421" y="161" text-anchor="middle" fill="#d3fa99">02 · Generate</text>
-              <rect x="347" y="202" width="148" height="46" rx="8" fill="#272338" stroke="#746692"/><text x="421" y="229" text-anchor="middle" fill="#d1bfff">03 · Decide</text>
+              <text x="231.5" y="175" fill="#ceddce" font-size="10" text-anchor="middle" data-zh="共享主干">SHARED BACKBONE</text>
+              <rect x="347" y="66" width="148" height="46" rx="8" fill="#1c2d25" stroke="#507b66"/><text x="421" y="93" text-anchor="middle" fill="#9ce0c0" data-zh="01 · 表征">01 · Represent</text>
+              <rect x="347" y="134" width="148" height="46" rx="8" fill="#27301e" stroke="#6d814c"/><text x="421" y="161" text-anchor="middle" fill="#d3fa99" data-zh="02 · 生成">02 · Generate</text>
+              <rect x="347" y="202" width="148" height="46" rx="8" fill="#272338" stroke="#746692"/><text x="421" y="229" text-anchor="middle" fill="#d1bfff" data-zh="03 · 决策">03 · Decide</text>
             </g>
-            <path d="M25 267h470" stroke="#39473a"/><text x="25" y="290" fill="#aab7a9" font-size="10" letter-spacing=".7">ONE VISION ENCODER + ONE LANGUAGE BACKBONE</text>
+            <path d="M25 267h470" stroke="#39473a"/><text x="25" y="290" fill="#aab7a9" font-size="10" letter-spacing=".7" data-zh="一个视觉编码器 + 一个语言主干">ONE VISION ENCODER + ONE LANGUAGE BACKBONE</text>
           </svg>
         </div>
       </div>
     </section>
     <div class="fact-band">
       <dl class="wrap facts">
-        <div><dt>Model sizes</dt><dd>2B &amp; 4B</dd></div>
-        <div><dt>Capability families</dt><dd>3</dd></div>
-        <div><dt>4B BF16 weights</dt><dd>≈ 8 GB</dd></div>
-        <div><dt>License</dt><dd>Apache 2.0</dd></div>
+        <div><dt data-zh="模型尺寸">Model sizes</dt><dd>2B &amp; 4B</dd></div>
+        <div><dt data-zh="能力类别">Capability families</dt><dd>3</dd></div>
+        <div><dt data-zh="4B BF16 权重">4B BF16 weights</dt><dd>≈ 8 GB</dd></div>
+        <div><dt data-zh="开源许可证">License</dt><dd>Apache 2.0</dd></div>
       </dl>
     </div>
     <section class="section" id="capabilities" aria-labelledby="capability-heading">
       <div class="wrap">
-        <div class="section-heading"><p class="kicker">01 / Capabilities</p><h2 id="capability-heading">Find it. Understand it. Act on it.</h2><p>Three types of output from the same model. The examples below are illustrative and do not run inference in your browser.</p></div>
-        <div class="tabs" role="tablist" aria-label="Capability examples" hidden>
-          <button class="tab" type="button" role="tab" id="tab-representation" aria-selected="true" aria-controls="representation"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg>Representation</button>
-          <button class="tab" type="button" role="tab" id="tab-generation" aria-selected="false" aria-controls="generation" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg>Generation</button>
-          <button class="tab" type="button" role="tab" id="tab-decision" aria-selected="false" aria-controls="decision" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Decision</button>
+        <div class="section-heading"><p class="kicker" data-zh="01 / 模型能力">01 / Capabilities</p><h2 id="capability-heading" data-zh="搜得到、看得懂、能决策">Find it. Understand it. Act on it.</h2><p data-zh="同一个模型提供三类输出。以下为说明性示例，不会在浏览器内运行推理。">Three types of output from the same model. The examples below are illustrative and do not run inference in your browser.</p></div>
+        <div class="tabs" role="tablist" aria-label="Capability examples" data-zh-aria-label="模型能力示例" hidden>
+          <button class="tab" type="button" role="tab" id="tab-representation" aria-selected="true" aria-controls="representation"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg><span data-zh="表征">Representation</span></button>
+          <button class="tab" type="button" role="tab" id="tab-generation" aria-selected="false" aria-controls="generation" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg><span data-zh="生成">Generation</span></button>
+          <button class="tab" type="button" role="tab" id="tab-decision" aria-selected="false" aria-controls="decision" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><span data-zh="决策">Decision</span></button>
         </div>
         <article class="cap-panel" id="representation">
-          <div><h3>Search across images and text</h3><p>Map both modalities into a shared embedding space, then use similarity to retrieve and rank candidates.</p><ul class="tags"><li>Image retrieval</li><li>Text retrieval</li><li>Candidate ranking</li></ul></div>
-          <div class="example"><p class="kicker">Illustration · Retrieval</p><pre>Query: “Find my screenshots of train tickets”
+          <div><h3 data-zh="跨图像和文本搜索">Search across images and text</h3><p data-zh="将图像和文本映射到同一个嵌入空间，再根据相似度检索并排序候选结果。">Map both modalities into a shared embedding space, then use similarity to retrieve and rank candidates.</p><ul class="tags"><li data-zh="图像检索">Image retrieval</li><li data-zh="文本检索">Text retrieval</li><li data-zh="候选排序">Candidate ranking</li></ul></div>
+          <div class="example"><p class="kicker" data-zh="示例 · 多模态检索">Illustration · Retrieval</p><pre><span data-zh="查询：‘找一下我的车票截图’">Query: “Find my screenshots of train tickets”</span>
 
-Nearest matches
-<span class="value">01</span>  station-ticket.png
-<span class="value">02</span>  weekend-itinerary.txt
-<span class="value">03</span>  ticket-confirmation.png</pre></div>
+<span data-zh="最相似的结果">Nearest matches</span>
+<span class="value">01</span>  <span data-zh="火车票.png">station-ticket.png</span>
+<span class="value">02</span>  <span data-zh="周末行程.txt">weekend-itinerary.txt</span>
+<span class="value">03</span>  <span data-zh="购票确认.png">ticket-confirmation.png</span></pre></div>
         </article>
         <article class="cap-panel" id="generation">
-          <div><h3>Read and explain visual content</h3><p>Use text and images together to transcribe screenshots, answer visual questions, or write a short summary.</p><ul class="tags"><li>OCR</li><li>Visual QA</li><li>Captioning</li><li>Summarization</li></ul></div>
-          <div class="example"><p class="kicker">Illustration · Visual QA</p><pre>Input: a train-ticket screenshot
-Question: “When does the train leave?”
+          <div><h3 data-zh="读懂并解释图像内容">Read and explain visual content</h3><p data-zh="结合图像与文本，识别截图中的文字、回答与图片相关的问题，或生成简短摘要。">Use text and images together to transcribe screenshots, answer visual questions, or write a short summary.</p><ul class="tags"><li>OCR</li><li data-zh="视觉问答">Visual QA</li><li data-zh="图像描述">Captioning</li><li data-zh="摘要生成">Summarization</li></ul></div>
+          <div class="example"><p class="kicker" data-zh="示例 · 视觉问答">Illustration · Visual QA</p><pre><span data-zh="输入：一张火车票截图">Input: a train-ticket screenshot</span>
+<span data-zh="问题：‘列车几点出发？’">Question: “When does the train leave?”</span>
 
-<span class="value">Answer:</span> The ticket shows a 09:30 departure.</pre></div>
+<span class="value" data-zh="回答：">Answer:</span> <span data-zh="车票显示发车时间为 09:30。">The ticket shows a 09:30 departure.</span></pre></div>
         </article>
         <article class="cap-panel" id="decision">
-          <div><h3>Return a decision an app can use</h3><p>Score a set of candidates directly to select an option, assign an ordinal rating, or make a binary judgment.</p><ul class="tags"><li>Option selection</li><li>Ordinal scoring</li><li>Binary judgment</li></ul></div>
-          <div class="example"><p class="kicker">Illustration · Option selection</p><pre>Prompt: “How should this request be routed?”
-Options: [calendar, local search, settings]
-Context: “Find my train ticket”
+          <div><h3 data-zh="输出应用可直接使用的决策">Return a decision an app can use</h3><p data-zh="直接为候选项打分，以选择一个选项、给出有序评分或进行二元判断。">Score a set of candidates directly to select an option, assign an ordinal rating, or make a binary judgment.</p><ul class="tags"><li data-zh="选项选择">Option selection</li><li data-zh="有序评分">Ordinal scoring</li><li data-zh="二元判断">Binary judgment</li></ul></div>
+          <div class="example"><p class="kicker" data-zh="示例 · 选项选择">Illustration · Option selection</p><pre><span data-zh="任务：‘应该把这个请求交给哪个功能？’">Prompt: “How should this request be routed?”</span>
+<span data-zh="选项：[日历、本地搜索、设置]">Options: [calendar, local search, settings]</span>
+<span data-zh="上下文：‘帮我找一下火车票’">Context: “Find my train ticket”</span>
 
-<span class="value">Selected:</span> local search</pre></div>
+<span class="value" data-zh="选中：">Selected:</span> <span data-zh="本地搜索">local search</span></pre></div>
         </article>
       </div>
     </section>
     <section class="section" id="demos" aria-labelledby="demo-heading">
       <div class="wrap">
-        <div class="section-heading"><p class="kicker">02 / On-device demos</p><h2 id="demo-heading">See WePM in real applications</h2><p>Two recorded demos show how one resident WePM-4B combines retrieval, generation, and decisions while keeping application data on device.</p></div>
+        <div class="section-heading"><p class="kicker" data-zh="02 / 端侧演示">02 / On-device demos</p><h2 id="demo-heading" data-zh="看看 WePM 在实际应用中的表现">See WePM in real applications</h2><p data-zh="两段录屏展示了同一个常驻的 WePM-4B 如何结合检索、生成和决策，应用数据始终留在设备端。">Two recorded demos show how one resident WePM-4B combines retrieval, generation, and decisions while keeping application data on device.</p></div>
         <div class="demo-grid">
           <article class="demo">
-            <video controls playsinline preload="none" poster="assert/personal_agent_poster.jpg" aria-label="Personal agent demo"><source src="assert/personal_agent_demo.mp4" type="video/mp4"></video>
-            <div class="demo-copy"><h3>Personal agent</h3><p>Finds relevant personal content, answers using the retrieved context, and selects the next application action.</p><a href="assert/personal_agent_demo.mp4">Open personal agent video</a></div>
+            <video controls playsinline preload="none" poster="assert/personal_agent_poster.jpg" aria-label="Personal agent demo" data-zh-aria-label="个人助理演示"><source src="assert/personal_agent_demo.mp4" type="video/mp4"></video>
+            <div class="demo-copy"><h3 data-zh="个人助理">Personal agent</h3><p data-zh="检索相关的个人内容，基于检索结果回答问题，并选择应用的下一步操作。">Finds relevant personal content, answers using the retrieved context, and selects the next application action.</p><a href="assert/personal_agent_demo.mp4" data-zh="打开个人助理演示视频">Open personal agent video</a></div>
           </article>
           <article class="demo">
-            <video controls playsinline preload="none" poster="assert/game_assistant_poster.jpg" aria-label="On-device game assistant demo"><source src="assert/game_assistant_demo.mp4" type="video/mp4"></video>
-            <div class="demo-copy"><h3>Game assistant</h3><p>Reads game frames and interface text, retrieves local knowledge, and suggests what to do in the current scene.</p><a href="assert/game_assistant_demo.mp4">Open game assistant video</a></div>
+            <video controls playsinline preload="none" poster="assert/game_assistant_poster.jpg" aria-label="On-device game assistant demo" data-zh-aria-label="端侧游戏助手演示"><source src="assert/game_assistant_demo.mp4" type="video/mp4"></video>
+            <div class="demo-copy"><h3 data-zh="端侧游戏助手">Game assistant</h3><p data-zh="理解游戏画面和界面文字，检索本地知识，并根据当前场景给出建议。">Reads game frames and interface text, retrieves local knowledge, and suggests what to do in the current scene.</p><a href="assert/game_assistant_demo.mp4" data-zh="打开游戏助手演示视频">Open game assistant video</a></div>
           </article>
         </div>
       </div>
     </section>
     <section class="section" id="results" aria-labelledby="results-heading">
       <div class="wrap">
-        <div class="section-heading"><p class="kicker">03 / Evaluation</p><h2 id="results-heading">Three capabilities in one memory budget</h2><p>The technical report evaluates WePM across 30 embedding, 39 generation, and 7 decision benchmarks.</p></div>
+        <div class="section-heading"><p class="kicker" data-zh="03 / 评测结果">03 / Evaluation</p><h2 id="results-heading" data-zh="一份内存预算，三类模型能力">Three capabilities in one memory budget</h2><p data-zh="技术报告对 WePM 进行了 30 项嵌入、39 项生成和 7 项决策基准评测。">The technical report evaluates WePM across 30 embedding, 39 generation, and 7 decision benchmarks.</p></div>
         <div class="result-grid">
-          <figure class="result"><a href="assert/performance.png" aria-label="Open the original benchmark figure"><img src="assert/performance.png" width="11520" height="3870" loading="lazy" alt="Benchmark results for WePM and comparison models across the three capability families"></a><figcaption><strong>Benchmark coverage.</strong> WePM-4B leads all three capability families by aggregate score among the models compared in the report.</figcaption></figure>
-          <figure class="result result-memory"><a href="assert/memory_vs_quality.png" aria-label="Open the original memory and quality figure"><img src="assert/memory_vs_quality.png" width="1888" height="1440" loading="lazy" alt="Harmonic performance versus BF16 weight memory for WePM-4B and six combinations of separate models"></a><figcaption><strong>Capability density.</strong> WePM-4B uses about 8 GB of BF16 weights, compared with about 21–43 GB for six three-model combinations.</figcaption></figure>
+          <figure class="result"><a href="assert/performance.png" aria-label="Open the original benchmark figure" data-zh-aria-label="查看基准评测原图"><img src="assert/performance.png" width="11520" height="3870" loading="lazy" alt="Benchmark results for WePM and comparison models across the three capability families" data-zh-alt="WePM 和对比模型在三类能力上的基准评测结果"></a><figcaption><strong data-zh="基准评测。">Benchmark coverage.</strong> <span data-zh="在报告纳入对比的模型中，WePM-4B 在三类能力的汇总得分中均排名第一。">WePM-4B leads all three capability families by aggregate score among the models compared in the report.</span></figcaption></figure>
+          <figure class="result result-memory"><a href="assert/memory_vs_quality.png" aria-label="Open the original memory and quality figure" data-zh-aria-label="查看内存与性能对比原图"><img src="assert/memory_vs_quality.png" width="1888" height="1440" loading="lazy" alt="Harmonic performance versus BF16 weight memory for WePM-4B and six combinations of separate models" data-zh-alt="WePM-4B 和六组独立三模型组合的调和性能与 BF16 权重内存对比"></a><figcaption><strong data-zh="异构能力密度。">Capability density.</strong> <span data-zh="WePM-4B 的 BF16 权重约占 8 GB 内存，六组独立三模型组合则约需 21–43 GB。">WePM-4B uses about 8 GB of BF16 weights, compared with about 21–43 GB for six three-model combinations.</span></figcaption></figure>
         </div>
-        <p class="method-note">The memory comparison covers BF16 weights only. It excludes KV cache, activations, and runtime overhead.</p>
+        <p class="method-note" data-zh="内存比较仅计算 BF16 权重，不含 KV 缓存、激活值和其他运行时开销。">The memory comparison covers BF16 weights only. It excludes KV cache, activations, and runtime overhead.</p>
       </div>
     </section>
     <section class="section" id="models" aria-labelledby="models-heading">
       <div class="wrap">
-        <div class="section-heading"><p class="kicker">04 / Get started</p><h2 id="models-heading">Run WePM locally</h2><p>Choose a model size and runtime. Both sizes are available as Transformers weights, CPU-ready GGUF, and MLX for Apple silicon.</p></div>
+        <div class="section-heading"><p class="kicker" data-zh="04 / 开始使用">04 / Get started</p><h2 id="models-heading" data-zh="在本地运行 WePM">Run WePM locally</h2><p data-zh="选择模型尺寸和运行时。两个尺寸均提供 Transformers 权重、面向 CPU 的 GGUF，以及适用于 Apple 芯片的 MLX 格式。">Choose a model size and runtime. Both sizes are available as Transformers weights, CPU-ready GGUF, and MLX for Apple silicon.</p></div>
         <div class="models">
-          <article class="model"><h3>WePM 1.0 · 2B</h3><nav aria-label="2B model weights"><a href="https://huggingface.co/tencent/WePocketModel1.0-2B">Transformers</a><a href="https://huggingface.co/tencent/WePocketModel1.0-2B-GGUF">GGUF</a><a href="https://huggingface.co/tencent/WePocketModel1.0-2B-MLX">MLX</a></nav></article>
-          <article class="model"><h3>WePM 1.0 · 4B</h3><nav aria-label="4B model weights"><a href="https://huggingface.co/tencent/WePocketModel1.0-4B">Transformers</a><a href="https://huggingface.co/tencent/WePocketModel1.0-4B-GGUF">GGUF</a><a href="https://huggingface.co/tencent/WePocketModel1.0-4B-MLX">MLX</a></nav></article>
+          <article class="model"><h3>WePM 1.0 · 2B</h3><nav aria-label="2B model weights" data-zh-aria-label="2B 模型权重"><a href="https://huggingface.co/tencent/WePocketModel1.0-2B">Transformers</a><a href="https://huggingface.co/tencent/WePocketModel1.0-2B-GGUF">GGUF</a><a href="https://huggingface.co/tencent/WePocketModel1.0-2B-MLX">MLX</a></nav></article>
+          <article class="model"><h3>WePM 1.0 · 4B</h3><nav aria-label="4B model weights" data-zh-aria-label="4B 模型权重"><a href="https://huggingface.co/tencent/WePocketModel1.0-4B">Transformers</a><a href="https://huggingface.co/tencent/WePocketModel1.0-4B-GGUF">GGUF</a><a href="https://huggingface.co/tencent/WePocketModel1.0-4B-MLX">MLX</a></nav></article>
         </div>
-        <nav class="docs" aria-label="Project documentation"><a href="https://github.com/Tencent/WePocketModel#quick-start">Inference quick start</a><a href="https://github.com/Tencent/WePocketModel/tree/main/finetune">LoRA fine-tuning</a><a href="https://github.com/Tencent/WePocketModel/blob/main/README_zh.md" lang="zh-Hans">中文文档</a></nav>
+        <nav class="docs" aria-label="Project guides" data-zh-aria-label="项目指南">
+          <a class="guide" href="https://github.com/Tencent/WePocketModel#quick-start" data-zh-href="https://github.com/Tencent/WePocketModel/blob/main/README_zh.md#快速开始">
+            <span><span class="guide-title" data-zh="推理快速开始">Inference quick start</span><span class="guide-description" data-zh="安装运行环境，用预训练权重运行本地推理。">Set up the runtime and run inference locally with pretrained weights.</span></span>
+            <svg class="icon" aria-hidden="true"><use href="#i-out"/></svg>
+          </a>
+          <a class="guide" href="https://github.com/Tencent/WePocketModel/tree/main/finetune" data-zh-href="https://github.com/Tencent/WePocketModel/blob/main/finetune/README_zh.md">
+            <span><span class="guide-title" data-zh="LoRA 微调">LoRA fine-tuning</span><span class="guide-description" data-zh="针对单个任务准备数据并训练 LoRA 适配器。">Prepare data and train a LoRA adapter for a single task.</span></span>
+            <svg class="icon" aria-hidden="true"><use href="#i-out"/></svg>
+          </a>
+        </nav>
       </div>
     </section>
   </main>
-  <footer><div class="wrap"><a class="brand" href="#top">WePocketModel</a><nav class="footer-links" aria-label="Project links"><a href="https://github.com/Tencent/WePocketModel">Project repository</a><span>Wechat AI</span><a href="./LICENSE">Apache 2.0</a></nav></div></footer>
+  <footer><div class="wrap"><a class="brand" href="#top">WePocketModel</a><nav class="footer-links" aria-label="Project links" data-zh-aria-label="项目链接"><a href="https://github.com/Tencent/WePocketModel" data-zh="项目仓库">Project repository</a><span>Wechat AI</span><a href="./LICENSE">Apache 2.0</a></nav></div></footer>
   <script>
+    const languageSwitch = document.querySelector('.language-switch');
+    const translations = [...document.querySelectorAll('[data-zh]')].map(element => ({ element, en: element.textContent, zh: element.getAttribute('data-zh') }));
+    const attributes = ['aria-label', 'alt', 'content', 'href'].flatMap(attribute =>
+      [...document.querySelectorAll(`[data-zh-${attribute}]`)].map(element => ({ element, attribute, en: element.getAttribute(attribute), zh: element.getAttribute(`data-zh-${attribute}`) }))
+    );
+    function applyLanguage() {
+      const isChinese = new URLSearchParams(location.search).get('lang') === 'zh';
+      const language = isChinese ? 'zh' : 'en';
+      document.documentElement.lang = isChinese ? 'zh-Hans' : 'en';
+      translations.forEach(entry => { entry.element.textContent = entry[language]; });
+      attributes.forEach(entry => { entry.element.setAttribute(entry.attribute, entry[language]); });
+      languageSwitch.textContent = isChinese ? 'English' : '中文';
+      languageSwitch.lang = isChinese ? 'en' : 'zh-Hans';
+    }
+    languageSwitch.addEventListener('click', () => {
+      const url = new URL(location.href);
+      if (document.documentElement.lang === 'zh-Hans') url.searchParams.delete('lang');
+      else url.searchParams.set('lang', 'zh');
+      history.pushState(null, '', url);
+      applyLanguage();
+    });
+    window.addEventListener('popstate', applyLanguage);
+    applyLanguage();
+    languageSwitch.hidden = false;
+
     const tablist = document.querySelector('.tabs');
     const tabs = Array.from(tablist.querySelectorAll('[role="tab"]'));
     const panels = tabs.map(tab => document.getElementById(tab.getAttribute('aria-controls')));
