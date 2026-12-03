@@ -4,17 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" data-zh-content="WePocketModel 是面向端侧应用的统一多模态模型，在同一个 2B 或 4B 视觉语言主干上支持检索、生成和结构化决策。" content="WePocketModel unifies multimodal retrieval, generation, and structured decisions in one compact 2B or 4B vision-language model.">
-  <meta name="theme-color" content="#101411">
+  <meta name="theme-color" content="#ffffff">
   <title data-zh="WePocketModel — 一个模型，三类能力">WePocketModel — One model, three capabilities</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23d3fa99'/%3E%3Cpath d='M8 11l4 10 4-7 4 7 4-10' fill='none' stroke='%23101411' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f6844'/%3E%3Cpath d='M8 11l4 10 4-7 4 7 4-10' fill='none' stroke='%23ffffff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <style>
-    :root { color-scheme: dark; --bg: #101411; --panel: #171e18; --line: #303b32; --text: #f0f4ec; --muted: #b1bdb0; --dim: #8d9d8e; --lime: #d3fa99; --mint: #9ce0c0; --violet: #d1bfff; --mono: ui-monospace, SFMono-Regular, Consolas, monospace; }
+    :root { color-scheme: light; --bg: #ffffff; --panel: #f8faf8; --line: #dce6de; --text: #17241c; --muted: #4b5d52; --dim: #596b60; --accent: #0f6844; --accent-hover: #0a5335; --accent-soft: #eaf6ed; --accent-line: #96bca4; --on-accent: #ffffff; --mono: ui-monospace, SFMono-Regular, Consolas, monospace; }
     *, *::before, *::after { box-sizing: border-box; }
     html { scroll-behavior: smooth; }
     body { margin: 0; font: 16px/1.6 system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); }
     a { color: inherit; text-underline-offset: .24em; }
     button { font: inherit; }
-    a:focus-visible, button:focus-visible { outline: 2px solid var(--lime); outline-offset: 4px; }
+    a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
     h1, h2, h3, p { margin: 0; }
     @font-face { font-family: 'Tencent Sans W7'; src: url('./assert/TencentSansW7.ttf') format('truetype'); font-style: normal; font-weight: 700; font-display: swap; }
     h1, h2, h3 { text-wrap: balance; }
@@ -23,35 +23,35 @@
     svg { flex: none; }
     .icon { width: 1.15em; height: 1.15em; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
     .wrap { width: min(1160px, calc(100% - 64px)); margin-inline: auto; }
-    .skip { position: fixed; inset: 12px auto auto 12px; z-index: 4; background: var(--lime); color: var(--bg); padding: 8px 14px; border-radius: 8px; transform: translateY(-150%); }
+    .skip { position: fixed; inset: 12px auto auto 12px; z-index: 4; background: var(--accent); color: var(--bg); padding: 8px 14px; border-radius: 8px; transform: translateY(-150%); }
     .skip:focus { transform: none; }
     .site-header { position: relative; z-index: 1; border-bottom: 1px solid var(--line); background: var(--bg); }
     .site-header .wrap { min-height: 74px; display: flex; align-items: center; gap: 24px; justify-content: space-between; }
     .brand { display: inline-flex; align-items: center; gap: 10px; font-size: 1.05rem; letter-spacing: -.04em; text-decoration: none; white-space: nowrap; }
-    .mark { display: grid; place-items: center; width: 31px; height: 31px; border-radius: 8px; background: var(--lime); color: var(--bg); }
+    .mark { display: grid; place-items: center; width: 31px; height: 31px; border-radius: 8px; background: var(--accent); color: var(--bg); }
     .mark .icon { width: 19px; height: 19px; stroke-width: 2.3; }
     .links { display: flex; align-items: center; flex-wrap: wrap; gap: 24px; }
     .links a { text-decoration: none; color: var(--muted); font-size: .88rem; font-weight: 600; }
-    .links a:hover, .footer-links a:hover { color: var(--lime); }
+    .links a:hover, .footer-links a:hover { color: var(--accent); }
     .button { display: inline-flex; justify-content: center; align-items: center; gap: 8px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 9px; color: var(--text); text-decoration: none; font-size: .88rem; font-weight: 700; white-space: nowrap; transition: border-color .2s, background .2s; }
-    .button:hover { background: #222c23; border-color: var(--dim); }
-    .button.primary { color: var(--bg); background: var(--lime); border-color: var(--lime); }
-    .button.primary:hover { background: #e3ffbb; border-color: #e3ffbb; }
-    .hero { background: radial-gradient(ellipse at 80% 20%, #1e3020 0%, transparent 61%), var(--bg); }
+    .button:hover { background: var(--accent-soft); border-color: var(--accent-line); }
+    .button.primary { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+    .button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .hero { background: radial-gradient(ellipse at 81% 22%, var(--accent-soft) 0%, transparent 64%), var(--bg); }
     .hero-grid { display: grid; grid-template-columns: 1.04fr 1fr; align-items: center; gap: clamp(26px, 5vw, 80px); padding-block: clamp(56px, 8vw, 110px); }
-    .kicker { color: var(--lime); font: 600 .72rem/1.5 var(--mono); letter-spacing: .14em; text-transform: uppercase; }
-    .release { display: inline-flex; align-items: center; gap: 9px; padding: 5px 10px; border: 1px solid #40583a; border-radius: 5px; background: #1e2a1c; }
-    .release::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 12px #c8ff8499; }
+    .kicker { color: var(--accent); font: 600 .72rem/1.5 var(--mono); letter-spacing: .14em; text-transform: uppercase; }
+    .release { display: inline-flex; align-items: center; gap: 9px; padding: 5px 10px; border: 1px solid var(--accent-line); border-radius: 5px; background: var(--accent-soft); }
+    .release::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
     h1 { font-size: clamp(2.65rem, 6.25vw, 5.25rem); line-height: .99; letter-spacing: -.075em; margin-top: 24px; }
     h1 span { display: block; }
-    h1 span + span { color: var(--lime); }
+    h1 span + span { color: var(--accent); }
     .lead { color: var(--muted); font-size: clamp(1rem, 2vw, 1.145rem); max-width: 48ch; margin-top: 23px; }
     .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
-    .diagram { overflow: hidden; min-width: 0; border: 1px solid #3a493b; border-radius: 16px; background: #151c16; box-shadow: 0 22px 70px #080e0870; }
-    .diagram-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; border-bottom: 1px solid #303e32; padding: 14px 17px; color: var(--muted); font: .66rem/1.4 var(--mono); letter-spacing: .09em; text-transform: uppercase; }
-    .diagram-bar span:last-child { color: var(--lime); }
+    .diagram { overflow: hidden; min-width: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); box-shadow: 0 20px 50px #173b2420; }
+    .diagram-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); padding: 14px 17px; color: var(--muted); font: .66rem/1.4 var(--mono); letter-spacing: .09em; text-transform: uppercase; }
+    .diagram-bar span:last-child { color: var(--accent); }
     .diagram svg { width: 100%; height: auto; font-family: var(--mono); }
-    .fact-band { border-block: 1px solid var(--line); background: #141a15; }
+    .fact-band { border-block: 1px solid var(--line); background: var(--panel); }
     .facts { display: grid; grid-template-columns: repeat(4, 1fr); margin-block: 0; }
     .facts div { padding: 22px 17px 22px 24px; border-left: 1px solid var(--line); }
     .facts div:first-child { border-left: 0; padding-left: 0; }
@@ -63,21 +63,21 @@
     .section-heading > p:last-child:not(.kicker) { max-width: 66ch; color: var(--muted); margin-top: 13px; }
     .tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
     .tabs[hidden], .cap-panel[hidden] { display: none; }
-    .tab { display: flex; align-items: center; gap: 9px; padding: 13px 15px; min-width: 0; color: var(--muted); background: #151b16; border: 1px solid var(--line); border-radius: 9px; text-align: left; font-size: .88rem; font-weight: 700; cursor: pointer; }
-    .tab:hover { border-color: var(--dim); }
-    .tab[aria-selected="true"] { background: #223022; border-color: #6a855e; color: var(--lime); }
+    .tab { display: flex; align-items: center; gap: 9px; padding: 13px 15px; min-width: 0; color: var(--muted); background: var(--bg); border: 1px solid var(--line); border-radius: 9px; text-align: left; font-size: .88rem; font-weight: 700; cursor: pointer; }
+    .tab:hover { border-color: var(--accent-line); }
+    .tab[aria-selected="true"] { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
     .cap-panel { display: grid; grid-template-columns: .9fr 1.15fr; align-items: center; gap: clamp(18px, 5vw, 62px); padding: clamp(18px, 4vw, 34px); border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
     .cap-panel + .cap-panel:not([hidden]) { margin-top: 12px; }
     .cap-panel h3, .demo h3 { font-size: 1.4rem; line-height: 1.15; letter-spacing: -.045em; }
     .cap-panel p:not(.kicker), .demo p { margin-top: 10px; color: var(--muted); }
     .tags { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; list-style: none; margin: 17px 0 0; }
-    .tags li { border: 1px solid #39453b; border-radius: 5px; padding: 2px 8px; background: #1a241c; color: var(--muted); font-size: .74rem; }
-    .example { border: 1px solid #334136; border-radius: 9px; background: #101612; padding: 15px; min-width: 0; }
+    .tags li { border: 1px solid var(--line); border-radius: 5px; padding: 2px 8px; background: var(--bg); color: var(--muted); font-size: .74rem; }
+    .example { border: 1px solid var(--line); border-radius: 9px; background: var(--bg); padding: 15px; min-width: 0; }
     .example pre { margin: 9px 0 0; color: var(--text); font: .81rem/1.7 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
-    .example .value { color: var(--mint); }
+    .example .value { color: var(--accent); }
     .demo-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
     .demo, .result, .models { overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
-    .demo video { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #0d120e; border: 0; }
+    .demo video { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: var(--bg); border: 0; }
     .demo-copy { padding: 20px; border-top: 1px solid var(--line); }
     .result-subsection { margin-top: clamp(32px, 6vw, 64px); padding-top: clamp(24px, 4vw, 40px); border-top: 1px solid var(--line); }
     .result-subsection h3 { margin-bottom: 20px; font-size: clamp(1.5rem, 3.2vw, 2.35rem); line-height: 1.12; letter-spacing: -.045em; }
@@ -93,7 +93,7 @@
     .model { padding: 21px 24px; }
     .model + .model { border-left: 1px solid var(--line); }
     .model h3 { font-size: 1.28rem; letter-spacing: -.04em; margin-bottom: 10px; }
-    .model a, .guide-title { color: var(--lime); }
+    .model a, .guide-title { color: var(--accent); }
     .model nav { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .89rem; }
     .docs { display: grid; gap: 8px; margin-top: 16px; }
     .guide { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 13px 16px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); text-decoration: none; }
@@ -168,27 +168,27 @@
             <title id="diagram-title" data-zh="三类能力共用一个主干">One shared backbone for three capabilities</title>
             <desc id="diagram-desc" data-zh="视觉语言主干接收图像和文本输入，支持多模态嵌入、文本生成和结构化决策。">Image and text inputs feed one vision-language backbone, which supports multimodal embeddings, generated text, and structured decisions.</desc>
             <defs>
-              <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0v20" fill="none" stroke="#263229" stroke-width="1"/></pattern>
-              <radialGradient id="glow"><stop stop-color="#789b50" stop-opacity=".27"/><stop offset="1" stop-color="#789b50" stop-opacity="0"/></radialGradient>
+              <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0v20" fill="none" stroke="#e8efe9" stroke-width="1"/></pattern>
+              <radialGradient id="glow"><stop stop-color="#a8d5b5" stop-opacity=".36"/><stop offset="1" stop-color="#a8d5b5" stop-opacity="0"/></radialGradient>
             </defs>
             <path fill="url(#grid)" d="M0 0h520v314H0z"/><ellipse cx="232" cy="157" rx="200" ry="151" fill="url(#glow)"/>
-            <text x="25" y="31" font-size="11" letter-spacing="1" fill="#aab7a9" data-zh="输入">INPUT</text>
-            <text x="347" y="31" font-size="11" letter-spacing="1" fill="#aab7a9" data-zh="模型能力">CAPABILITIES</text>
+            <text x="25" y="31" font-size="11" letter-spacing="1" fill="var(--muted)" data-zh="输入">INPUT</text>
+            <text x="347" y="31" font-size="11" letter-spacing="1" fill="var(--muted)" data-zh="模型能力">CAPABILITIES</text>
             <g fill="none" stroke-width="1.4">
-              <path d="M117 132h18l19 25m-37 25h18l19-25" stroke="#779377"/>
-              <path d="M309 157h14l24-68" stroke="#9ce0c0"/><path d="M309 157h38" stroke="#d3fa99"/><path d="M309 157h14l24 68" stroke="#d1bfff"/>
+              <path d="M117 132h18l19 25m-37 25h18l19-25" stroke="#7e9b87"/>
+              <path d="M309 157h14l24-68" stroke="#3e907f"/><path d="M309 157h38" stroke="#668841"/><path d="M309 157h14l24 68" stroke="#8966b0"/>
             </g>
-            <g font-size="12" fill="#eff4ed">
-              <rect x="25" y="113" width="92" height="38" rx="7" fill="#1b251d" stroke="#445446"/><text x="71" y="137" text-anchor="middle" data-zh="图像">Image</text>
-              <rect x="25" y="163" width="92" height="38" rx="7" fill="#1b251d" stroke="#445446"/><text x="71" y="187" text-anchor="middle" data-zh="文本">Text</text>
-              <rect x="154" y="101" width="155" height="112" rx="13" fill="#223325" stroke="#94b579"/>
-              <text x="231.5" y="151" fill="#d3fa99" font-size="22" font-weight="700" text-anchor="middle">WePM</text>
-              <text x="231.5" y="175" fill="#ceddce" font-size="10" text-anchor="middle" data-zh="共享主干">SHARED BACKBONE</text>
-              <rect x="347" y="66" width="148" height="46" rx="8" fill="#1c2d25" stroke="#507b66"/><text x="421" y="93" text-anchor="middle" fill="#9ce0c0" data-zh="01 · 表征">01 · Represent</text>
-              <rect x="347" y="134" width="148" height="46" rx="8" fill="#27301e" stroke="#6d814c"/><text x="421" y="161" text-anchor="middle" fill="#d3fa99" data-zh="02 · 生成">02 · Generate</text>
-              <rect x="347" y="202" width="148" height="46" rx="8" fill="#272338" stroke="#746692"/><text x="421" y="229" text-anchor="middle" fill="#d1bfff" data-zh="03 · 决策">03 · Decide</text>
+            <g font-size="12" fill="var(--text)">
+              <rect x="25" y="113" width="92" height="38" rx="7" fill="var(--bg)" stroke="#9fb6a5"/><text x="71" y="137" text-anchor="middle" data-zh="图像">Image</text>
+              <rect x="25" y="163" width="92" height="38" rx="7" fill="var(--bg)" stroke="#9fb6a5"/><text x="71" y="187" text-anchor="middle" data-zh="文本">Text</text>
+              <rect x="154" y="101" width="155" height="112" rx="13" fill="var(--accent-soft)" stroke="#75ab89"/>
+              <text x="231.5" y="151" fill="var(--accent)" font-size="22" font-weight="700" text-anchor="middle">WePM</text>
+              <text x="231.5" y="175" fill="var(--muted)" font-size="10" text-anchor="middle" data-zh="共享主干">SHARED BACKBONE</text>
+              <rect x="347" y="66" width="148" height="46" rx="8" fill="#eaf7f3" stroke="#80b4a7"/><text x="421" y="93" text-anchor="middle" fill="#175f51" data-zh="01 · 表征">01 · Represent</text>
+              <rect x="347" y="134" width="148" height="46" rx="8" fill="#f0f6e8" stroke="#a2b98a"/><text x="421" y="161" text-anchor="middle" fill="#3c5f28" data-zh="02 · 生成">02 · Generate</text>
+              <rect x="347" y="202" width="148" height="46" rx="8" fill="#f3eefb" stroke="#b19ccc"/><text x="421" y="229" text-anchor="middle" fill="#5f4288" data-zh="03 · 决策">03 · Decide</text>
             </g>
-            <path d="M25 267h470" stroke="#39473a"/><text x="25" y="290" fill="#aab7a9" font-size="10" letter-spacing=".7" data-zh="一个视觉编码器 + 一个语言主干">ONE VISION ENCODER + ONE LANGUAGE BACKBONE</text>
+            <path d="M25 267h470" stroke="var(--line)"/><text x="25" y="290" fill="var(--muted)" font-size="10" letter-spacing=".7" data-zh="一个视觉编码器 + 一个语言主干">ONE VISION ENCODER + ONE LANGUAGE BACKBONE</text>
           </svg>
         </div>
       </div>
