@@ -494,17 +494,18 @@
         const duration = Math.min(2100, Math.max(1000, characters.length * 13));
         const start = performance.now();
 
-        function type(now) {
-          const index = Math.floor((now - start) * characters.length / duration);
+        function type() {
+          const elapsed = performance.now() - start;
+          const index = Math.floor(elapsed * characters.length / duration);
           if (index >= characters.length) { stop(); return; }
           cursor.setStart(...boundary(offsets[index]));
           cursor.setEnd(...boundary(offsets[index + 1]));
           remaining.setStart(...boundary(offsets[index + 1]));
           frame = requestAnimationFrame(type);
         }
-        type(start);
         CSS.highlights.set('example-untyped', new Highlight(remaining));
         CSS.highlights.set('example-cursor', new Highlight(cursor));
+        type();
       }
       const observer = new IntersectionObserver(entries => {
         for (const entry of entries) {
