@@ -99,18 +99,17 @@
     .benchmark-chart .ring-guide { fill: none; stroke: #dce9df; }
     .benchmark-chart .sector { cursor: pointer; outline: none; }
     .benchmark-chart .sector-target { fill: #edf3ef; }
-    .benchmark-chart .sector:hover .sector-target, .benchmark-chart .sector.is-selected .sector-target { fill: #cde6d5; }
+    .benchmark-chart .sector:hover .sector-target, .benchmark-chart .sector.is-selected .sector-target { fill: #deecdf; }
     .benchmark-chart .sector.is-selected .sector-target { stroke: var(--accent); stroke-width: 1.3; }
-    .benchmark-chart .sector:hover .baseline, .benchmark-chart .sector.is-selected .baseline { fill: #779587; }
     .benchmark-chart .ring-score { fill: var(--text); font-size: 34px; font-weight: 750; }
     .benchmark-chart .ring-caption { fill: var(--muted); font-size: 11px; }
     .benchmark-chart .ring-label { fill: var(--accent); font-size: 11px; font-weight: 750; }
-    .benchmark .baseline, .rank-fill { fill: #a4bdb0; background: #a4bdb0; }
-    .benchmark .wepm-4b { fill: var(--accent); background: var(--accent); }
-    .benchmark .wepm-2b { fill: #529685; background: #529685; }
     .benchmark-key { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px 17px; color: var(--muted); font-size: .8rem; margin-bottom: 17px; }
     .benchmark-key span:not([data-zh]) { display: inline-flex; align-items: center; gap: 6px; }
     .benchmark-key i { width: 9px; height: 9px; border-radius: 2px; }
+    .benchmark-key .key-4b { background: var(--key-4b); }
+    .benchmark-key .key-2b { background: var(--key-2b); }
+    .benchmark-key .key-ramp { width: 32px; background: var(--key-ramp); }
     .benchmark-detail { padding: clamp(12px, 2vw, 20px); border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
     .benchmark-controls { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 10px 16px; margin-bottom: 12px; }
     .benchmark-controls label { display: grid; width: min(100%, 300px); gap: 3px; color: var(--muted); font-size: .82rem; }
@@ -318,7 +317,7 @@
             <button class="tab" type="button" data-family="decision" aria-pressed="false" aria-controls="benchmark-detail"><span data-zh="决策 (JEV)">Decision (JEV)</span></button>
           </div>
           <div class="benchmark-charts" aria-hidden="true"></div>
-          <div class="benchmark-key"><span><i class="wepm-4b"></i>WePM-4B</span><span><i class="wepm-2b"></i>WePM-2B</span><span><i class="baseline"></i><span data-zh="对比模型">Other models</span></span></div>
+          <div class="benchmark-key"><span><i class="key-4b" aria-hidden="true"></i>WePM-4B</span><span><i class="key-2b" aria-hidden="true"></i>WePM-2B</span><span><i class="key-ramp" aria-hidden="true"></i><span data-zh="对比模型（按当前能力汇总排名着色）">Other models (colors by overall rank in the selected capability)</span></span></div>
           <div class="benchmark-detail" id="benchmark-detail">
             <p class="benchmark-hint" data-zh="点选环图扇区，也可以从下拉菜单选择基准。">Select a sector in a ring or choose a benchmark from the menu.</p>
             <div class="benchmark-controls">
@@ -436,7 +435,9 @@
       const center = 160;
       const inner = 99;
       const outer = 148;
-      const modelClass = name => name === 'WePM-4B' ? 'wepm-4b' : name === 'WePM-2B' ? 'wepm-2b' : 'baseline';
+      const legend = explorer.querySelector('.benchmark-key');
+      const compactPalette = ['#294d35', '#375d3f', '#466e4b', '#58895c', '#67a16d', '#75b77b', '#8ac490', '#a4cda9', '#b8d9bc', '#cae5cd'];
+      const decisionPalette = ['#294d35', '#2f5439', '#355a3e', '#3c6142', '#426846', '#49724d', '#507e55', '#58895c', '#5f9464', '#659e6b', '#6ba771', '#71b177', '#77ba7d', '#7ec185', '#8ac490', '#95c89b', '#a0cca5', '#abd0af', '#b2d5b7', '#badbbe', '#c2e0c6', '#cae5cd'];
       const svg = (tag, attrs, text) => {
         const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
         for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
@@ -455,6 +456,8 @@
         defs.append(clip);
         node.append(defs);
         const sorted = [...section.models].sort((a, b) => b[1] - a[1]);
+        const palette = family === 'decision' ? decisionPalette : compactPalette;
+        const colors = new Map(sorted.map(([name], i) => [name, palette[i]]));
         const wepm = sorted.find(row => row[0] === 'WePM-4B');
         const step = 2 * Math.PI / section.benchmarks.length;
         const sectors = section.benchmarks.map((benchmark, index) => {
@@ -468,7 +471,7 @@
             const angle = start + modelIndex * width;
             const score = scores[index];
             if (score === 0) return;
-            const bar = svg('path', { class: modelClass(name), d: wedge(angle + width * .09, angle + width * .91, inner + score * (outer - inner) / 100) });
+            const bar = svg('path', { fill: colors.get(name), d: wedge(angle + width * .09, angle + width * .91, inner + score * (outer - inner) / 100) });
             bar.append(svg('title', {}, `${benchmark} · ${name}: ${score.toFixed(2)}`));
             bars.append(bar);
           });
@@ -489,10 +492,10 @@
         const barStep = Math.min(9, 130 / sorted.length);
         const barsLeft = center - sorted.length * barStep / 2;
         sorted.forEach(([name, average], i) => node.append(svg('rect', {
-          class: `ring-mini-bar ${modelClass(name)}`, style: `--bar-delay: ${i * 18}ms`, x: barsLeft + i * barStep, y: 226 - average * .28, width: barStep - 1, height: average * .28, rx: 1
+          class: 'ring-mini-bar', fill: colors.get(name), style: `--bar-delay: ${i * 18}ms`, x: barsLeft + i * barStep, y: 226 - average * .28, width: barStep - 1, height: average * .28, rx: 1
         })));
         chartGrid.append(node);
-        return { node, caption, label, sectors, rank: sorted.indexOf(wepm) + 1 };
+        return { node, caption, label, sectors, colors, palette, rank: sorted.indexOf(wepm) + 1 };
       }
 
       function animateScores() {
@@ -518,6 +521,7 @@
         const zh = document.documentElement.lang === 'zh-Hans';
         const metric = metrics.get(activeFamily) ?? -1;
         const section = data[activeFamily];
+        const { colors, palette } = charts.get(activeFamily);
         const averageLabel = zh ? '汇总分数' : 'Overall score';
         for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.family === activeFamily));
         for (const [family, chart] of charts) {
@@ -527,6 +531,9 @@
           chart.sectors.forEach((sector, i) => sector.classList.toggle('is-selected', family === activeFamily && i === metric));
         }
         if (select.dataset.family !== activeFamily) {
+          legend.style.setProperty('--key-4b', colors.get('WePM-4B'));
+          legend.style.setProperty('--key-2b', colors.get('WePM-2B'));
+          legend.style.setProperty('--key-ramp', `linear-gradient(90deg, ${palette[1]}, ${palette[Math.floor(palette.length / 2)]}, ${palette.at(-1)})`);
           select.replaceChildren(new Option(averageLabel, '-1'), ...section.benchmarks.map((name, i) => new Option(name, i)));
           select.dataset.family = activeFamily;
         }
@@ -541,8 +548,7 @@
         const sorted = section.models.map(([name, average, scores]) => [name, metric < 0 ? average : scores[metric]]).sort((a, b) => b[1] - a[1]);
         sorted.forEach(([name, score], i) => {
           const row = document.createElement('li');
-          const kind = modelClass(name);
-          if (kind !== 'baseline') row.dataset.wepm = '';
+          if (name === 'WePM-4B' || name === 'WePM-2B') row.dataset.wepm = '';
           const model = document.createElement('span');
           model.className = 'rank-model';
           model.textContent = `${i > 0 && sorted[i - 1][1] === score ? sorted.findIndex(entry => entry[1] === score) + 1 : i + 1}. ${name}`;
@@ -550,7 +556,8 @@
           track.className = 'rank-track';
           track.setAttribute('aria-hidden', 'true');
           const bar = document.createElement('span');
-          bar.className = `rank-fill ${kind}`;
+          bar.className = 'rank-fill';
+          bar.style.backgroundColor = colors.get(name);
           bar.style.width = `${score}%`;
           const delay = Math.min(i, 12) * 35;
           bar.style.setProperty('--bar-delay', `${delay}ms`);
