@@ -4,9 +4,9 @@
 
 <p align="center">
   <a href="https://arxiv.org/abs/2611.27365"><img src="https://img.shields.io/badge/Paper-Technical%20Report-EA4335" alt="Technical report (PDF)"></a>
+  <a href="https://tencent.github.io/WePocketModel/"><img src="https://img.shields.io/badge/Project-Page-07C160" alt="Project page"></a>
   <a href="https://huggingface.co/collections/tencent/wepocketmodel"><img src="assert/hf_badge.png" width="199" height="20" alt="Hugging Face: WePocketModel"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-blue" alt="License: Apache 2.0"></a>
-  <a href="https://tencent.github.io/WePocketModel/"><img src="https://img.shields.io/badge/Project-Page-0F6844" alt="Project page"></a>
 </p>
 
 <p align="center">
