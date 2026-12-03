@@ -123,8 +123,20 @@
     .rank-list [data-wepm] .rank-model { color: var(--accent); font-weight: 750; }
     .rank-value { font-variant-numeric: tabular-nums; text-align: right; }
     .rank-track { height: 8px; border-radius: 4px; background: #edf3ef; overflow: hidden; }
-    .rank-fill { display: block; height: 100%; border-radius: inherit; transform-origin: left; animation: rank-in .26s ease-out both; }
+    .rank-fill { display: block; height: 100%; border-radius: inherit; transform-origin: left; }
+    .rank-score-accessible { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    @media (prefers-reduced-motion: no-preference) {
+      .rank-list:not(.is-visible) .rank-fill { transform: scaleX(0); }
+      .rank-list.is-visible .rank-fill { animation: rank-in 850ms cubic-bezier(.215, .61, .355, 1) var(--bar-delay) both; }
+      .benchmark-chart:not(.is-visible) .ring-mini-bar { transform: scaleY(0); }
+      .benchmark-chart.is-visible .ring-mini-bar { animation: ring-mini-in 740ms cubic-bezier(.215, .61, .355, 1) var(--bar-delay) both; }
+      .ring-mini-bar { transform-box: fill-box; transform-origin: center bottom; }
+      .benchmark-chart:not(.is-visible) .ring-reveal { r: 99px; }
+      .benchmark-chart.is-visible .ring-reveal { animation: ring-grow 1050ms cubic-bezier(.215, .61, .355, 1) both; }
+    }
     @keyframes rank-in { from { transform: scaleX(0); } }
+    @keyframes ring-mini-in { from { transform: scaleY(0); } }
+    @keyframes ring-grow { from { r: 99px; } to { r: 149px; } }
     .benchmark-original { margin-top: 12px; text-align: center; }
     .benchmark-original a { color: var(--accent); }
     @media (max-width: 720px) {
@@ -133,7 +145,6 @@
       .benchmark-chart.is-active { display: block; }
       .rank-list li { grid-template-columns: minmax(0, 1.4fr) minmax(30px, 1fr) 6ch; gap: 6px; }
     }
-    @media (prefers-reduced-motion: reduce) { .rank-fill { animation: none; } }
     .models { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .model { padding: 21px 24px; }
     .model + .model { border-left: 1px solid var(--line); }
@@ -415,6 +426,10 @@
       const charts = new Map();
       const metrics = new Map();
       let activeFamily = 'embedding';
+      let scoreFrame;
+      let scoreRows = [];
+      let renderedSelection;
+      const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
       const center = 160;
       const inner = 99;
       const outer = 148;
@@ -430,6 +445,12 @@
 
       function makeChart(family, section) {
         const node = svg('svg', { class: 'benchmark-chart', viewBox: '0 0 320 320' });
+        const revealId = `ring-reveal-${family}`;
+        const clip = svg('clipPath', { id: revealId });
+        clip.append(svg('circle', { class: 'ring-reveal', cx: center, cy: center, r: outer + 1 }));
+        const defs = svg('defs', {});
+        defs.append(clip);
+        node.append(defs);
         const sorted = [...section.models].sort((a, b) => b[1] - a[1]);
         const wepm = sorted.find(row => row[0] === 'WePM-4B');
         const step = 2 * Math.PI / section.benchmarks.length;
@@ -438,6 +459,7 @@
           const arc = step * .92;
           const group = svg('g', { class: 'sector', 'data-metric': index });
           group.append(svg('title', {}, benchmark), svg('path', { class: 'sector-target', d: wedge(start, start + arc, outer) }));
+          const bars = svg('g', { 'clip-path': `url(#${revealId})` });
           sorted.forEach(([name, , scores], modelIndex) => {
             const width = arc / sorted.length;
             const angle = start + modelIndex * width;
@@ -445,8 +467,9 @@
             if (score === 0) return;
             const bar = svg('path', { class: modelClass(name), d: wedge(angle + width * .09, angle + width * .91, inner + score * (outer - inner) / 100) });
             bar.append(svg('title', {}, `${benchmark} · ${name}: ${score.toFixed(2)}`));
-            group.append(bar);
+            bars.append(bar);
           });
+          group.append(bars);
           group.addEventListener('click', () => {
             activeFamily = family;
             metrics.set(family, index);
@@ -463,10 +486,29 @@
         const barStep = Math.min(9, 130 / sorted.length);
         const barsLeft = center - sorted.length * barStep / 2;
         sorted.forEach(([name, average], i) => node.append(svg('rect', {
-          class: modelClass(name), x: barsLeft + i * barStep, y: 226 - average * .28, width: barStep - 1, height: average * .28, rx: 1
+          class: `ring-mini-bar ${modelClass(name)}`, style: `--bar-delay: ${i * 18}ms`, x: barsLeft + i * barStep, y: 226 - average * .28, width: barStep - 1, height: average * .28, rx: 1
         })));
         chartGrid.append(node);
         return { node, caption, label, sectors, rank: sorted.indexOf(wepm) + 1 };
+      }
+
+      function animateScores() {
+        cancelAnimationFrame(scoreFrame);
+        if (!list.classList.contains('is-visible') || reduceMotion.matches) {
+          scoreRows.forEach(({ value, score, digits }) => { value.textContent = score.toFixed(digits); });
+          return;
+        }
+        const start = performance.now();
+        function update(now) {
+          let pending = false;
+          scoreRows.forEach(({ value, score, digits, delay }) => {
+            const progress = Math.min(1, Math.max(0, (now - start - delay) / 850));
+            value.textContent = (score * (1 - (1 - progress) ** 3)).toFixed(digits);
+            pending ||= progress < 1;
+          });
+          if (pending) scoreFrame = requestAnimationFrame(update);
+        }
+        update(start);
       }
 
       function render() {
@@ -488,6 +530,10 @@
         select.options[0].textContent = averageLabel;
         select.value = metric;
         status.textContent = zh ? `${section.models.length} 个模型 · 按分数降序` : `${section.models.length} models · highest score first`;
+        const selection = `${activeFamily}:${metric}`;
+        if (selection === renderedSelection) return;
+        renderedSelection = selection;
+        scoreRows = [];
         const fragment = document.createDocumentFragment();
         const sorted = section.models.map(([name, average, scores]) => [name, metric < 0 ? average : scores[metric]]).sort((a, b) => b[1] - a[1]);
         sorted.forEach(([name, score], i) => {
@@ -503,15 +549,23 @@
           const bar = document.createElement('span');
           bar.className = `rank-fill ${kind}`;
           bar.style.width = `${score}%`;
+          const delay = Math.min(i, 12) * 35;
+          bar.style.setProperty('--bar-delay', `${delay}ms`);
           track.append(bar);
           const value = document.createElement('span');
           value.className = 'rank-value';
-          value.textContent = score.toFixed(metric < 0 ? 4 : 2);
-          row.append(model, track, value);
+          value.setAttribute('aria-hidden', 'true');
+          const digits = metric < 0 ? 4 : 2;
+          const accessibleValue = document.createElement('span');
+          accessibleValue.className = 'rank-score-accessible';
+          accessibleValue.textContent = score.toFixed(digits);
+          scoreRows.push({ value, score, digits, delay });
+          row.append(model, track, value, accessibleValue);
           fragment.append(row);
         });
         list.replaceChildren(fragment);
         list.scrollTop = 0;
+        animateScores();
       }
 
       for (const button of buttons) {
@@ -524,6 +578,23 @@
       render();
       explorer.hidden = false;
       document.getElementById('benchmark-fallback').hidden = true;
+      const reveal = target => {
+        target.classList.add('is-visible');
+        if (target === list) animateScores();
+      };
+      const targets = [list, ...[...charts.values()].map(chart => chart.node)];
+      if ('IntersectionObserver' in window) {
+        const observer = new IntersectionObserver((entries, viewport) => {
+          entries.filter(entry => entry.isIntersecting && entry.intersectionRatio >= .2).forEach(({ target }) => {
+            reveal(target);
+            viewport.unobserve(target);
+          });
+        }, { threshold: .2 });
+        targets.forEach(target => observer.observe(target));
+      } else {
+        targets.forEach(reveal);
+      }
+      reduceMotion.addEventListener('change', animateScores);
     }
     initBenchmarks().catch(error => console.warn('Benchmark explorer is unavailable:', error));
   </script>
