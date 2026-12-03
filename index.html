@@ -101,6 +101,7 @@
     .benchmark-chart .sector-target { fill: #edf3ef; }
     .benchmark-chart .sector:hover .sector-target, .benchmark-chart .sector.is-selected .sector-target { fill: #deecdf; }
     .benchmark-chart .sector.is-selected .sector-target { stroke: var(--accent); stroke-width: 1.3; }
+    .benchmark-chart .sector:focus-visible .sector-target { stroke: var(--accent); stroke-width: 2.5; }
     .benchmark-chart .ring-score { fill: var(--text); font-size: 34px; font-weight: 750; }
     .benchmark-chart .ring-caption { fill: var(--muted); font-size: 11px; }
     .benchmark-chart .ring-label { fill: var(--accent); font-size: 11px; font-weight: 750; }
@@ -111,12 +112,9 @@
     .benchmark-key .key-2b { background: var(--key-2b); }
     .benchmark-key .key-ramp { width: 32px; background: var(--key-ramp); }
     .benchmark-detail { padding: clamp(12px, 2vw, 20px); border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
-    .benchmark-controls { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 10px 16px; margin-bottom: 12px; }
-    .benchmark-controls label { display: grid; width: min(100%, 300px); gap: 3px; color: var(--muted); font-size: .82rem; }
-    .benchmark-controls select { width: 100%; padding: 7px 9px; color: var(--text); border: 1px solid var(--accent-line); border-radius: 6px; background: var(--bg); font: inherit; }
     .benchmark-detail :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-    .benchmark-hint, .benchmark-status, .benchmark-original { color: var(--muted); font-size: .83rem; }
-    .benchmark-hint { margin-bottom: 8px; }
+    .benchmark-status, .benchmark-original { color: var(--muted); font-size: .83rem; }
+    .benchmark-status { margin-bottom: 12px; }
     .rank-list { list-style: none; margin: 0; padding: 2px 6px 2px 2px; max-height: 280px; overflow-y: auto; scrollbar-gutter: stable; }
     .rank-list li { display: grid; grid-template-columns: minmax(0, 15rem) minmax(32px, 1fr) 7ch; align-items: center; gap: 10px; padding: 4px; font-size: .8rem; }
     .rank-list li:nth-child(odd) { background: var(--panel); }
@@ -133,7 +131,7 @@
       .benchmark-chart.is-visible .ring-mini-bar { animation: ring-mini-in 740ms cubic-bezier(.215, .61, .355, 1) var(--bar-delay) both; }
       .ring-mini-bar { transform-box: fill-box; transform-origin: center bottom; }
       .benchmark-chart:not(.is-visible) .ring-reveal { r: 99px; }
-      .benchmark-chart.is-visible .ring-reveal { animation: ring-grow 1050ms cubic-bezier(.215, .61, .355, 1) both; }
+      .benchmark-chart.is-visible:not(.is-ring-revealed) .ring-reveal { animation: ring-grow 360ms cubic-bezier(.215, .61, .355, 1) var(--sector-delay) both; }
     }
     @keyframes rank-in { from { transform: scaleX(0); } }
     @keyframes ring-mini-in { from { transform: scaleY(0); } }
@@ -316,14 +314,10 @@
             <button class="tab" type="button" data-family="generation" aria-pressed="false" aria-controls="benchmark-detail"><span data-zh="生成">Generation</span></button>
             <button class="tab" type="button" data-family="decision" aria-pressed="false" aria-controls="benchmark-detail"><span data-zh="决策 (JEV)">Decision (JEV)</span></button>
           </div>
-          <div class="benchmark-charts" aria-hidden="true"></div>
+          <div class="benchmark-charts"></div>
           <div class="benchmark-key"><span><i class="key-4b" aria-hidden="true"></i>WePM-4B</span><span><i class="key-2b" aria-hidden="true"></i>WePM-2B</span><span><i class="key-ramp" aria-hidden="true"></i><span data-zh="对比模型（按当前能力汇总排名着色）">Other models (colors by overall rank in the selected capability)</span></span></div>
           <div class="benchmark-detail" id="benchmark-detail">
-            <p class="benchmark-hint" data-zh="点选环图扇区，也可以从下拉菜单选择基准。">Select a sector in a ring or choose a benchmark from the menu.</p>
-            <div class="benchmark-controls">
-              <label><span data-zh="选择基准">Select benchmark</span><select id="benchmark-metric" aria-describedby="benchmark-status"></select></label>
-              <p class="benchmark-status" id="benchmark-status" aria-live="polite"></p>
-            </div>
+            <p class="benchmark-status" id="benchmark-status" aria-live="polite"></p>
             <ol class="rank-list" tabindex="0" aria-label="Model rankings" data-zh-aria-label="模型排名"></ol>
           </div>
           <p class="benchmark-original"><a href="assert/performance.png" data-zh="查看基准评测原图">View original benchmark figure</a></p>
@@ -422,7 +416,6 @@
       const explorer = document.getElementById('benchmark-explorer');
       const chartGrid = explorer.querySelector('.benchmark-charts');
       const buttons = [...explorer.querySelectorAll('[data-family]')];
-      const select = document.getElementById('benchmark-metric');
       const status = document.getElementById('benchmark-status');
       const list = explorer.querySelector('.rank-list');
       const charts = new Map();
@@ -448,24 +441,31 @@
       const wedge = (start, end, radius) => `M${polar(inner, start)}L${polar(radius, start)}A${radius} ${radius} 0 0 1 ${polar(radius, end)}L${polar(inner, end)}A${inner} ${inner} 0 0 0 ${polar(inner, start)}Z`;
 
       function makeChart(family, section) {
-        const node = svg('svg', { class: 'benchmark-chart', viewBox: '0 0 320 320' });
-        const revealId = `ring-reveal-${family}`;
-        const clip = svg('clipPath', { id: revealId });
-        clip.append(svg('circle', { class: 'ring-reveal', cx: center, cy: center, r: outer + 1 }));
+        const node = svg('svg', { class: 'benchmark-chart', viewBox: '0 0 320 320', role: 'group' });
         const defs = svg('defs', {});
-        defs.append(clip);
         node.append(defs);
         const sorted = [...section.models].sort((a, b) => b[1] - a[1]);
         const palette = family === 'decision' ? decisionPalette : compactPalette;
         const colors = new Map(sorted.map(([name], i) => [name, palette[i]]));
         const wepm = sorted.find(row => row[0] === 'WePM-4B');
+        const lastSector = section.benchmarks.length - 1;
         const step = 2 * Math.PI / section.benchmarks.length;
+        let focusIndex = 0;
         const sectors = section.benchmarks.map((benchmark, index) => {
           const start = -Math.PI / 2 + step * (index - .46);
           const arc = step * .92;
-          const group = svg('g', { class: 'sector', 'data-metric': index });
+          const revealId = `ring-reveal-${family}-${index}`;
+          const clip = svg('clipPath', { id: revealId });
+          const reveal = svg('circle', { class: 'ring-reveal', cx: center, cy: center, r: outer + 1, style: `--sector-delay: ${Math.round(720 * index / Math.max(1, lastSector))}ms` });
+          if (index === lastSector) reveal.addEventListener('animationend', () => node.classList.add('is-ring-revealed'), { once: true });
+          clip.append(reveal);
+          defs.append(clip);
+          const group = svg('g', {
+            class: 'sector', 'data-metric': index, role: 'button', tabindex: index === 0 ? 0 : -1,
+            'aria-label': benchmark, 'aria-controls': 'benchmark-detail', 'aria-pressed': 'false'
+          });
           group.append(svg('title', {}, benchmark), svg('path', { class: 'sector-target', d: wedge(start, start + arc, outer) }));
-          const bars = svg('g', { 'clip-path': `url(#${revealId})` });
+          const bars = svg('g', { 'clip-path': `url(#${revealId})`, 'aria-hidden': 'true' });
           sorted.forEach(([name, , scores], modelIndex) => {
             const width = arc / sorted.length;
             const angle = start + modelIndex * width;
@@ -476,10 +476,31 @@
             bars.append(bar);
           });
           group.append(bars);
-          group.addEventListener('click', () => {
+          const rememberFocus = () => {
+            sectors[focusIndex].setAttribute('tabindex', -1);
+            group.setAttribute('tabindex', 0);
+            focusIndex = index;
+          };
+          const selectSector = () => {
+            rememberFocus();
+            const selected = activeFamily === family && metrics.get(family) === index;
             activeFamily = family;
-            metrics.set(family, index);
+            metrics.set(family, selected ? -1 : index);
             render();
+          };
+          group.addEventListener('focus', rememberFocus);
+          group.addEventListener('click', selectSector);
+          group.addEventListener('keydown', event => {
+            const previous = index === 0 ? lastSector : index - 1;
+            const next = index === lastSector ? 0 : index + 1;
+            const destinations = { ArrowLeft: previous, ArrowUp: previous, ArrowRight: next, ArrowDown: next, Home: 0, End: lastSector };
+            if (Object.hasOwn(destinations, event.key)) {
+              event.preventDefault();
+              sectors[destinations[event.key]].focus();
+            } else if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
+              if (!event.repeat) selectSector();
+            }
           });
           node.append(group);
           return group;
@@ -525,21 +546,23 @@
         const averageLabel = zh ? '汇总分数' : 'Overall score';
         for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.family === activeFamily));
         for (const [family, chart] of charts) {
-          chart.node.classList.toggle('is-active', family === activeFamily);
+          const active = family === activeFamily;
+          const button = buttons.find(item => item.dataset.family === family);
+          chart.node.classList.toggle('is-active', active);
+          chart.node.setAttribute('aria-label', button.textContent.trim());
           chart.caption.textContent = zh ? `${data[family].benchmarks.length} 项基准` : `${data[family].benchmarks.length} benchmarks`;
           chart.label.textContent = zh ? `WePM-4B · 第 ${chart.rank} 名` : `WePM-4B · Rank #${chart.rank}`;
-          chart.sectors.forEach((sector, i) => sector.classList.toggle('is-selected', family === activeFamily && i === metric));
+          chart.sectors.forEach((sector, i) => {
+            const selected = active && i === metric;
+            sector.classList.toggle('is-selected', selected);
+            sector.setAttribute('aria-pressed', String(selected));
+          });
         }
-        if (select.dataset.family !== activeFamily) {
-          legend.style.setProperty('--key-4b', colors.get('WePM-4B'));
-          legend.style.setProperty('--key-2b', colors.get('WePM-2B'));
-          legend.style.setProperty('--key-ramp', `linear-gradient(90deg, ${palette[1]}, ${palette[Math.floor(palette.length / 2)]}, ${palette.at(-1)})`);
-          select.replaceChildren(new Option(averageLabel, '-1'), ...section.benchmarks.map((name, i) => new Option(name, i)));
-          select.dataset.family = activeFamily;
-        }
-        select.options[0].textContent = averageLabel;
-        select.value = metric;
-        status.textContent = zh ? `${section.models.length} 个模型 · 按分数降序` : `${section.models.length} models · highest score first`;
+        legend.style.setProperty('--key-4b', colors.get('WePM-4B'));
+        legend.style.setProperty('--key-2b', colors.get('WePM-2B'));
+        legend.style.setProperty('--key-ramp', `linear-gradient(90deg, ${palette[1]}, ${palette[Math.floor(palette.length / 2)]}, ${palette.at(-1)})`);
+        const metricLabel = metric < 0 ? averageLabel : section.benchmarks[metric];
+        status.textContent = zh ? `${metricLabel} · ${section.models.length} 个模型 · 按分数降序` : `${metricLabel} · ${section.models.length} models · highest score first`;
         const selection = `${activeFamily}:${metric}`;
         if (selection === renderedSelection) return;
         renderedSelection = selection;
@@ -583,7 +606,6 @@
         charts.set(family, makeChart(family, data[family]));
         button.addEventListener('click', () => { activeFamily = family; render(); });
       }
-      select.addEventListener('change', () => { metrics.set(activeFamily, Number(select.value)); render(); });
       new MutationObserver(render).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
       render();
       explorer.hidden = false;
@@ -591,6 +613,7 @@
       const reveal = target => {
         target.classList.add('is-visible');
         if (target === list) animateScores();
+        else if (reduceMotion.matches) target.classList.add('is-ring-revealed');
       };
       const targets = [list, ...[...charts.values()].map(chart => chart.node)];
       if ('IntersectionObserver' in window) {
