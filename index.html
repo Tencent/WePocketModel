@@ -89,6 +89,10 @@
     .example { border: 1px solid var(--line); border-radius: 9px; background: var(--bg); padding: 15px; min-width: 0; }
     .example pre { margin: 9px 0 0; color: var(--text); font: .81rem/1.7 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
     .example .value { color: var(--accent); }
+    @media (prefers-reduced-motion: no-preference) {
+      .example pre::highlight(example-untyped) { color: transparent; }
+      .example pre::highlight(example-cursor) { color: transparent; background-color: var(--accent); }
+    }
     .demo-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
     .demo, .result, .models { overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
     .demo video { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: var(--bg); border: 0; }
@@ -450,6 +454,84 @@
     const tablist = document.querySelector('.tabs');
     const tabs = Array.from(tablist.querySelectorAll('[role="tab"]'));
     const panels = tabs.map(tab => document.getElementById(tab.getAttribute('aria-controls')));
+    function initExampleTyping() {
+      if (!window.CSS?.highlights || !('Highlight' in window) || !('IntersectionObserver' in window)) return;
+      const motion = matchMedia('(prefers-reduced-motion: reduce)');
+      const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
+      let example;
+      let inView = false;
+      let frame;
+
+      function stop() {
+        cancelAnimationFrame(frame);
+        CSS.highlights.delete('example-untyped');
+        CSS.highlights.delete('example-cursor');
+      }
+      function play() {
+        stop();
+        if (!inView || motion.matches) return;
+
+        const nodes = [];
+        const walker = document.createTreeWalker(example, NodeFilter.SHOW_TEXT);
+        let text = '';
+        while (walker.nextNode()) {
+          const node = walker.currentNode;
+          if (!node.length) continue;
+          nodes.push({ node, start: text.length });
+          text += node.data;
+        }
+        if (!text.length) return;
+        const characters = segmenter ? Array.from(segmenter.segment(text), item => item.segment) : Array.from(text);
+        const offsets = [0];
+        characters.forEach(character => offsets.push(offsets.at(-1) + character.length));
+        const boundary = offset => {
+          const { node, start } = nodes.findLast(item => item.start <= offset);
+          return [node, offset - start];
+        };
+        const remaining = new Range();
+        remaining.setEnd(...boundary(text.length));
+        const cursor = new Range();
+        const duration = Math.min(2100, Math.max(1000, characters.length * 13));
+        const start = performance.now();
+
+        function type(now) {
+          const index = Math.floor((now - start) * characters.length / duration);
+          if (index >= characters.length) { stop(); return; }
+          cursor.setStart(...boundary(offsets[index]));
+          cursor.setEnd(...boundary(offsets[index + 1]));
+          remaining.setStart(...boundary(offsets[index + 1]));
+          frame = requestAnimationFrame(type);
+        }
+        type(start);
+        CSS.highlights.set('example-untyped', new Highlight(remaining));
+        CSS.highlights.set('example-cursor', new Highlight(cursor));
+      }
+      const observer = new IntersectionObserver(entries => {
+        for (const entry of entries) {
+          if (entry.target !== example) continue;
+          if (!entry.isIntersecting && inView) {
+            inView = false;
+            stop();
+          } else if (entry.isIntersecting && entry.intersectionRatio >= .2 && !inView) {
+            inView = true;
+            play();
+          }
+        }
+      }, { threshold: [0, .2] });
+      new MutationObserver(play).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+      motion.addEventListener('change', play);
+      return panel => {
+        const next = panel.querySelector('.example pre');
+        if (example === next) return;
+        if (example) observer.unobserve(example);
+        stop();
+        inView = false;
+        example = next;
+        observer.observe(example);
+      };
+    }
+    const showExample = initExampleTyping();
+
     function selectTab(index, focus = false) {
       tabs.forEach((tab, i) => {
         const active = i === index;
@@ -457,6 +539,7 @@
         tab.tabIndex = active ? 0 : -1;
         panels[i].hidden = !active;
       });
+      showExample?.(panels[index]);
       if (focus) tabs[index].focus();
     }
     tabs.forEach((tab, i) => {
