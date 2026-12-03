@@ -47,6 +47,8 @@
     h1 span + span { color: var(--accent); }
     .lead { color: var(--muted); font-size: clamp(1rem, 2vw, 1.145rem); max-width: 48ch; margin-top: 23px; }
     .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
+    .affiliation { display: flex; align-items: center; gap: 8px; margin-top: 20px; color: var(--muted); font-size: .92rem; font-weight: 650; }
+    .affiliation img { width: 36px; height: auto; flex: none; }
     .diagram { overflow: hidden; min-width: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); box-shadow: 0 20px 50px #173b2420; }
     .diagram-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); padding: 14px 17px; color: var(--muted); font: .66rem/1.4 var(--mono); letter-spacing: .09em; text-transform: uppercase; }
     .diagram-bar span:last-child { color: var(--accent); }
@@ -212,6 +214,7 @@
           <p class="kicker release" data-zh="WePM 1.0 · 开源发布">WePM 1.0 · Open source</p>
           <h1 id="headline"><span data-zh="一个模型">One model.</span> <span data-zh="三类能力">Three capabilities.</span></h1>
           <p class="lead" data-zh="WePocketModel 将多模态检索、生成与结构化决策整合到一个紧凑的视觉语言模型中，面向端侧应用。">WePocketModel brings multimodal retrieval, generation, and structured decisions together in one compact vision-language model for on-device applications.</p>
+          <p class="affiliation"><img src="assert/wechat-logo.png" width="1080" height="872" alt=""><span>WeChat AI, Tencent</span></p>
           <div class="hero-actions">
             <a class="button primary" href="https://github.com/Tencent/WePocketModel#model-introduction" data-zh-href="https://github.com/Tencent/WePocketModel/blob/main/README_zh.md#模型介绍"><span data-zh="探索模型能力">Explore capabilities</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
             <a class="button" href="https://arxiv.org/abs/2611.27365"><span data-zh="技术报告">Technical report</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
@@ -359,7 +362,7 @@
       </div>
     </section>
   </main>
-  <footer><div class="wrap"><a class="brand" href="#top">WePocketModel</a><nav class="footer-links" aria-label="Project links" data-zh-aria-label="项目链接"><a href="https://github.com/Tencent/WePocketModel" data-zh="项目仓库">Project repository</a><span>Wechat AI</span><a href="./LICENSE">Apache 2.0</a></nav></div></footer>
+  <footer><div class="wrap"><a class="brand" href="#top">WePocketModel</a><nav class="footer-links" aria-label="Project links" data-zh-aria-label="项目链接"><a href="https://github.com/Tencent/WePocketModel" data-zh="项目仓库">Project repository</a><span>WeChat AI, Tencent</span><a href="./LICENSE">Apache 2.0</a></nav></div></footer>
   <script>
     const languageSwitch = document.querySelector('.language-switch');
     const translations = [...document.querySelectorAll('[data-zh]')].map(element => ({ element, en: element.textContent, zh: element.getAttribute('data-zh') }));
