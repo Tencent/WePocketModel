@@ -79,11 +79,10 @@
     .demo video { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #0d120e; border: 0; }
     .demo-copy { padding: 20px; border-top: 1px solid var(--line); }
     .demo-copy a { display: inline-block; margin-top: 12px; font-size: .84rem; color: var(--lime); }
-    .result-grid { display: flex; gap: 16px; }
-    .result { box-sizing: content-box; flex: var(--figure-ratio) 1 0px; min-width: 0; margin: 0; padding: 15px; }
-    .result-benchmarks { --figure-ratio: calc(11520 / 3870); }
-    .result-memory { --figure-ratio: calc(1888 / 1440); }
+    .result-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    .result { margin: 0; padding: 15px; }
     .result a { display: block; background: #fbfcf9; }
+    .result-memory a { max-width: 760px; margin-inline: auto; }
     .result img { width: 100%; height: auto; }
     .result figcaption { color: var(--muted); font-size: .88rem; margin-top: 12px; }
     .result strong { color: var(--text); }
@@ -111,8 +110,6 @@
       .facts div:nth-child(3) { border-left: 0; padding-left: 0; }
       .facts div:nth-child(n+3) { border-top: 1px solid var(--line); }
       .cap-panel, .demo-grid, .models { grid-template-columns: 1fr; }
-      .result-grid { flex-direction: column; }
-      .result { flex: none; }
       .tabs { gap: 5px; }
       .tab { justify-content: center; padding: 10px 3px; font-size: .75rem; }
       .tab .icon { display: none; }
@@ -243,7 +240,7 @@ Context: “Find my train ticket”
       <div class="wrap">
         <div class="section-heading"><p class="kicker">03 / Evaluation</p><h2 id="results-heading">Three capabilities in one memory budget</h2><p>The technical report evaluates WePM across 30 embedding, 39 generation, and 7 decision benchmarks.</p></div>
         <div class="result-grid">
-          <figure class="result result-benchmarks"><a href="assert/performance.png" aria-label="Open the original benchmark figure"><img src="assert/performance.png" width="11520" height="3870" loading="lazy" alt="Benchmark results for WePM and comparison models across the three capability families"></a><figcaption><strong>Benchmark coverage.</strong> WePM-4B leads all three capability families by aggregate score among the models compared in the report.</figcaption></figure>
+          <figure class="result"><a href="assert/performance.png" aria-label="Open the original benchmark figure"><img src="assert/performance.png" width="11520" height="3870" loading="lazy" alt="Benchmark results for WePM and comparison models across the three capability families"></a><figcaption><strong>Benchmark coverage.</strong> WePM-4B leads all three capability families by aggregate score among the models compared in the report.</figcaption></figure>
           <figure class="result result-memory"><a href="assert/memory_vs_quality.png" aria-label="Open the original memory and quality figure"><img src="assert/memory_vs_quality.png" width="1888" height="1440" loading="lazy" alt="Harmonic performance versus BF16 weight memory for WePM-4B and six combinations of separate models"></a><figcaption><strong>Capability density.</strong> WePM-4B uses about 8 GB of BF16 weights, compared with about 21–43 GB for six three-model combinations.</figcaption></figure>
         </div>
         <p class="method-note">The memory comparison covers BF16 weights only. It excludes KV cache, activations, and runtime overhead.</p>
