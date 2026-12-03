@@ -53,6 +53,18 @@
     .diagram-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); padding: 14px 17px; color: var(--muted); font: .66rem/1.4 var(--mono); letter-spacing: .09em; text-transform: uppercase; }
     .diagram-bar span:last-child { color: var(--accent); }
     .diagram svg { width: 100%; height: auto; font-family: var(--mono); }
+    .diagram-signals { opacity: 0; }
+    @media (prefers-reduced-motion: no-preference) {
+      .diagram.is-visible .diagram-signals { opacity: 1; }
+      .diagram.is-visible .diagram-signals use { animation: diagram-signal 480ms ease-in-out var(--signal-delay) both; }
+      .diagram.is-visible .diagram-node { animation: diagram-node-in 380ms ease-out var(--node-delay) both; }
+    }
+    @keyframes diagram-signal {
+      from { stroke-dashoffset: .24; opacity: 0; }
+      15%, 75% { opacity: 1; }
+      to { stroke-dashoffset: -1; opacity: 0; }
+    }
+    @keyframes diagram-node-in { from { opacity: .45; } to { opacity: 1; } }
     .fact-band { border-block: 1px solid var(--line); background: var(--panel); }
     .facts { display: grid; grid-template-columns: repeat(4, 1fr); margin-block: 0; }
     .facts div { padding: 22px 17px 22px 24px; border-left: 1px solid var(--line); }
@@ -85,8 +97,39 @@
     .result-subsection h3 { margin-bottom: 20px; font-size: clamp(1.5rem, 3.2vw, 2.35rem); line-height: 1.12; letter-spacing: -.045em; }
     .result { margin: 0; padding: 15px; }
     .result a { display: block; background: #fbfcf9; }
-    .result-memory a { width: calc(min(100%, 760px) * 2 / 3); margin-inline: auto; }
     .result img { width: 100%; height: auto; }
+    .result-memory { padding-inline: 0; }
+    .memory-chart { width: min(100%, 540px); margin-inline: auto; padding: clamp(8px, 2vw, 16px); border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+    .memory-plot { display: block; width: 100%; height: auto; }
+    .memory-axis-title { color: var(--muted); font-size: .8rem; font-weight: 650; }
+    .memory-x-title { text-align: center; }
+    .memory-grid { fill: none; stroke: #dce9df; }
+    .memory-axis { fill: none; stroke: #98b0a0; }
+    .memory-tick-label { fill: var(--muted); font-size: 17px; }
+    .memory-point { cursor: pointer; outline: none; }
+    .memory-target { fill: transparent; stroke: none; }
+    .memory-marker, .memory-legend-icon { stroke: #436947; stroke-width: 2.5; stroke-linejoin: round; }
+    .memory-halo { fill: none; stroke: var(--accent); stroke-width: 2; opacity: 0; }
+    .memory-point:hover .memory-halo, .memory-point:focus-visible .memory-halo { opacity: .55; }
+    .memory-point[aria-pressed="true"] .memory-halo { opacity: 1; }
+    .memory-point-label { fill: var(--text); font-size: 18px; font-weight: 700; }
+    .memory-point:first-of-type .memory-point-label { fill: var(--accent); }
+    .memory-detail { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 8px; margin: 14px 0 0; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+    .memory-detail > strong { grid-column: 1 / -1; }
+    .memory-stat { display: flex; flex-direction: column; justify-content: space-between; gap: 2px; color: var(--muted); font-size: .76rem; }
+    .memory-stat b { color: var(--accent); font-size: 1rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .memory-legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 8px 20px; width: min(100%, 940px); margin: 16px auto 0; padding: 0; list-style: none; }
+    .memory-legend:empty { display: none; }
+    .memory-legend li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 8px; align-items: start; color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
+    .memory-legend svg { margin-top: 2px; }
+    .result .memory-original { display: inline-block; margin-top: 8px; background: none; color: var(--accent); }
+    @media (max-width: 480px) {
+      .memory-point-label, .memory-tick-label { font-size: 20px; }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .memory-plot.is-visible .memory-point:not(:focus-visible) .memory-point-visual { animation: memory-point-in 430ms cubic-bezier(.215, .61, .355, 1) var(--point-delay) both; }
+    }
+    @keyframes memory-point-in { from { transform: translateY(9px); opacity: 0; } }
     figcaption { text-align: center; }
     .result figcaption { color: var(--muted); font-size: .88rem; margin-top: 12px; }
     .result strong { color: var(--text); }
@@ -230,18 +273,28 @@
             <text x="25" y="31" font-size="11" letter-spacing="1" fill="var(--muted)" data-zh="输入">INPUT</text>
             <text x="347" y="31" font-size="11" letter-spacing="1" fill="var(--muted)" data-zh="模型能力">CAPABILITIES</text>
             <g fill="none" stroke-width="1.4">
-              <path d="M117 132h18l19 25m-37 25h18l19-25" stroke="#7e9b87"/>
-              <path d="M309 157h14l24-68" stroke="#3e907f"/><path d="M309 157h38" stroke="#668841"/><path d="M309 157h14l24 68" stroke="#8966b0"/>
+              <path id="diagram-image-flow" d="M117 132h18l19 25" pathLength="1" stroke="#7e9b87"/>
+              <path id="diagram-text-flow" d="M117 182h18l19-25" pathLength="1" stroke="#7e9b87"/>
+              <path id="diagram-represent-flow" d="M309 157h14l24-68" pathLength="1" stroke="#3e907f"/>
+              <path id="diagram-generate-flow" d="M309 157h38" pathLength="1" stroke="#668841"/>
+              <path id="diagram-decide-flow" d="M309 157h14l24 68" pathLength="1" stroke="#8966b0"/>
+            </g>
+            <g class="diagram-signals" fill="none" stroke-width="4" stroke-linecap="round" stroke-dasharray=".2 1.8" aria-hidden="true">
+              <use href="#diagram-image-flow" style="--signal-delay: 40ms"/>
+              <use href="#diagram-text-flow" style="--signal-delay: 120ms"/>
+              <use href="#diagram-represent-flow" style="--signal-delay: 620ms"/>
+              <use href="#diagram-generate-flow" style="--signal-delay: 760ms"/>
+              <use href="#diagram-decide-flow" style="--signal-delay: 900ms"/>
             </g>
             <g font-size="12" fill="var(--text)">
               <rect x="25" y="113" width="92" height="38" rx="7" fill="var(--bg)" stroke="#9fb6a5"/><text x="71" y="137" text-anchor="middle" data-zh="图像">Image</text>
               <rect x="25" y="163" width="92" height="38" rx="7" fill="var(--bg)" stroke="#9fb6a5"/><text x="71" y="187" text-anchor="middle" data-zh="文本">Text</text>
-              <rect x="154" y="101" width="155" height="112" rx="13" fill="var(--accent-soft)" stroke="#75ab89"/>
+              <rect class="diagram-node" style="--node-delay: 440ms" x="154" y="101" width="155" height="112" rx="13" fill="var(--accent-soft)" stroke="#75ab89"/>
               <text x="231.5" y="151" fill="var(--accent)" font-size="22" font-weight="700" text-anchor="middle">WePM</text>
               <text x="231.5" y="175" fill="var(--muted)" font-size="10" text-anchor="middle" data-zh="共享主干">SHARED BACKBONE</text>
-              <rect x="347" y="66" width="148" height="46" rx="8" fill="#eaf7f3" stroke="#80b4a7"/><text x="421" y="93" text-anchor="middle" fill="#175f51" data-zh="01 · 表征">01 · Represent</text>
-              <rect x="347" y="134" width="148" height="46" rx="8" fill="#f0f6e8" stroke="#a2b98a"/><text x="421" y="161" text-anchor="middle" fill="#3c5f28" data-zh="02 · 生成">02 · Generate</text>
-              <rect x="347" y="202" width="148" height="46" rx="8" fill="#f3eefb" stroke="#b19ccc"/><text x="421" y="229" text-anchor="middle" fill="#5f4288" data-zh="03 · 决策">03 · Decide</text>
+              <rect class="diagram-node" style="--node-delay: 1020ms" x="347" y="66" width="148" height="46" rx="8" fill="#eaf7f3" stroke="#80b4a7"/><text x="421" y="93" text-anchor="middle" fill="#175f51" data-zh="01 · 表征">01 · Represent</text>
+              <rect class="diagram-node" style="--node-delay: 1160ms" x="347" y="134" width="148" height="46" rx="8" fill="#f0f6e8" stroke="#a2b98a"/><text x="421" y="161" text-anchor="middle" fill="#3c5f28" data-zh="02 · 生成">02 · Generate</text>
+              <rect class="diagram-node" style="--node-delay: 1300ms" x="347" y="202" width="148" height="46" rx="8" fill="#f3eefb" stroke="#b19ccc"/><text x="421" y="229" text-anchor="middle" fill="#5f4288" data-zh="03 · 决策">03 · Decide</text>
             </g>
             <path d="M25 267h470" stroke="var(--line)"/><text x="25" y="290" fill="var(--muted)" font-size="10" letter-spacing=".7" data-zh="一个视觉编码器 + 一个语言主干">ONE VISION ENCODER + ONE LANGUAGE BACKBONE</text>
           </svg>
@@ -326,10 +379,22 @@
         <section class="result-subsection" aria-labelledby="memory-heading">
           <h3 id="memory-heading" data-zh="异构能力密度：性能与内存对比">Heterogeneous capability density: quality and memory</h3>
           <figure class="result result-memory">
-            <a href="assert/memory_vs_quality.png" aria-label="Open the original memory and quality figure" data-zh-aria-label="查看内存与性能对比原图"><img src="assert/memory_vs_quality.png" width="1888" height="1440" loading="lazy" alt="Harmonic performance versus BF16 weight memory for WePM-4B and six combinations of separate models" data-zh-alt="WePM-4B 和六组独立三模型组合的调和性能与 BF16 权重内存对比"></a>
+            <div class="memory-chart" hidden>
+              <p class="memory-axis-title" data-zh="调和性能 (%)">Harmonic performance (%)</p>
+              <svg class="memory-plot" viewBox="0 0 560 310" role="group" aria-labelledby="memory-heading"></svg>
+              <p class="memory-axis-title memory-x-title" data-zh="BF16 权重内存 (GB)">BF16 weight memory (GB)</p>
+              <div class="memory-detail" id="memory-detail" aria-live="polite">
+                <strong></strong>
+                <span class="memory-stat"><span data-zh="权重内存">Weight memory</span><b></b></span>
+                <span class="memory-stat"><span data-zh="调和性能">Harmonic score</span><b></b></span>
+                <span class="memory-stat"><span>HCD</span><b></b></span>
+              </div>
+            </div>
+            <ul class="memory-legend" aria-label="Model combinations" data-zh-aria-label="模型组合"></ul>
             <figcaption>
               <p data-zh="WePM-4B 的 BF16 权重约占 8 GB 内存，六组独立三模型组合则约需 21–43 GB。">WePM-4B uses about 8 GB of BF16 weights, compared with about 21–43 GB for six three-model combinations.</p>
               <p class="caption-note" data-zh="内存比较仅计算 BF16 权重，不含 KV 缓存、激活值和其他运行时开销。">The memory comparison covers BF16 weights only. It excludes KV cache, activations, and runtime overhead.</p>
+              <a class="memory-original" href="assert/memory_vs_quality.png" data-zh="查看内存与性能对比原图">View original memory and quality figure</a>
             </figcaption>
           </figure>
         </section>
@@ -642,6 +707,131 @@
       });
     }
     initBenchmarks().catch(error => console.warn('Benchmark explorer is unavailable:', error));
+
+    function drawMemoryChart() {
+      const chart = document.querySelector('.memory-chart');
+      const plot = chart.querySelector('.memory-plot');
+      const legend = document.querySelector('.memory-legend');
+      const detail = chart.querySelector('.memory-detail');
+      const values = [...detail.querySelectorAll('b')];
+      const models = [
+        { name: 'WePM-4B', memory: 8, score: 65.05981003, shape: 'star', color: '#7abf81', label: -21 },
+        { name: 'M1', memory: 21, score: 64.61401263, shape: 'circle', color: '#eaf4eb', dash: '1.5 2.5', label: -15, stack: 'Qwen3.5-4B + WeMM-Embedding-2B + d3-mini-4.5B' },
+        { name: 'M2', memory: 25, score: 64.59676383, shape: 'circle', color: '#add5b3', dash: '5 2.5', label: 27, stack: 'Qwen3.5-4B + UEmbed-4B + d3-mini-4.5B' },
+        { name: 'M3', memory: 31, score: 64.22973781, shape: 'triangle', color: '#eaf4eb', dash: '1.5 2.5', label: -16, stack: 'MiniCPM-o-4.5-9B + WeMM-Embedding-2B + d3-mini-4.5B' },
+        { name: 'M4', memory: 35, score: 64.21269353, shape: 'triangle', color: '#add5b3', dash: '5 2.5', label: 27, stack: 'MiniCPM-o-4.5-9B + UEmbed-4B + d3-mini-4.5B' },
+        { name: 'M5', memory: 33, score: 64.82120233, shape: 'circle', color: '#2e5637', label: -15, stack: 'Qwen3.5-4B + Qwen3-VL-Embedding-8B + d3-mini-4.5B' },
+        { name: 'M6', memory: 43, score: 64.43446652, shape: 'triangle', color: '#2e5637', label: 27, stack: 'MiniCPM-o-4.5-9B + Qwen3-VL-Embedding-8B + d3-mini-4.5B' }
+      ];
+      const svg = (tag, attrs, text) => {
+        const element = document.createElementNS('http://www.w3.org/2000/svg', tag);
+        for (const [key, value] of Object.entries(attrs)) element.setAttribute(key, value);
+        if (text !== undefined) element.textContent = text;
+        return element;
+      };
+      const marker = (model, className) => {
+        const attrs = { class: className, fill: model.color };
+        if (model.dash) attrs['stroke-dasharray'] = model.dash;
+        if (model.shape === 'circle') return svg('circle', { ...attrs, r: 7 });
+        const d = model.shape === 'star'
+          ? 'M0 -13 3.3 -4.5 12.4 -4 5.4 1.7 7.7 10.5 0 5.7 -7.7 10.5 -5.4 1.7 -12.4 -4 -3.3 -4.5Z'
+          : 'M0 -9 8 6 -8 6Z';
+        return svg('path', { ...attrs, d });
+      };
+      const left = 54, right = 538, top = 14, bottom = 277;
+      const x = memory => left + (right - left) * memory / 46;
+      const y = score => bottom - (bottom - top) * (score - 63.95) / (65.32 - 63.95);
+      const [wepm] = models;
+      const guides = svg('g', { 'aria-hidden': 'true' });
+      guides.append(svg('rect', { x: x(wepm.memory), y: y(wepm.score), width: right - x(wepm.memory), height: bottom - y(wepm.score), fill: '#eaf4eb' }));
+      for (const tick of [0, 8, 16, 24, 32, 40]) {
+        guides.append(
+          svg('path', { class: 'memory-grid', d: `M${x(tick)} ${top}V${bottom}` }),
+          svg('text', { class: 'memory-tick-label', x: x(tick), y: bottom + 24, 'text-anchor': 'middle' }, tick)
+        );
+      }
+      for (const tick of [64, 64.5, 65]) {
+        guides.append(
+          svg('path', { class: 'memory-grid', d: `M${left} ${y(tick)}H${right}` }),
+          svg('text', { class: 'memory-tick-label', x: left - 8, y: y(tick) + 6, 'text-anchor': 'end' }, tick.toFixed(1))
+        );
+      }
+      guides.append(
+        svg('path', { class: 'memory-axis', d: `M${left} ${top}V${bottom}H${right}` }),
+        svg('path', { d: `M${x(wepm.memory)} ${bottom}V${y(wepm.score)}H${right}`, fill: 'none', stroke: '#7abf81', 'stroke-width': 1.5 })
+      );
+      plot.append(guides);
+      const points = [];
+      const format = model => [`${model.memory} GB`, `${model.score.toFixed(2)}%`, (3 * model.score / 100 / model.memory).toFixed(3)];
+      let active = 0;
+      function select(index) {
+        active = index;
+        points.forEach((point, i) => point.setAttribute('aria-pressed', String(i === active)));
+        const model = models[index];
+        detail.querySelector('strong').textContent = model.name;
+        format(model).forEach((value, i) => { values[i].textContent = value; });
+      }
+      const revealOrder = [...models].sort((a, b) => a.memory - b.memory);
+      models.forEach((model, index) => {
+        const point = svg('g', {
+          class: 'memory-point', role: 'button', tabindex: 0, 'aria-controls': 'memory-detail',
+          transform: `translate(${x(model.memory)} ${y(model.score)})`, style: `--point-delay: ${revealOrder.indexOf(model) * 95}ms`
+        });
+        const visual = svg('g', { class: 'memory-point-visual', 'aria-hidden': 'true' });
+        visual.append(
+          svg('circle', { class: 'memory-halo', r: index === 0 ? 18 : 13 }),
+          marker(model, 'memory-marker'),
+          svg('text', { class: 'memory-point-label', y: model.label, 'text-anchor': 'middle' }, model.name)
+        );
+        point.append(svg('circle', { class: 'memory-target', r: 22 }), visual);
+        point.addEventListener('click', () => select(index));
+        point.addEventListener('keydown', event => {
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          event.preventDefault();
+          if (!event.repeat) select(index);
+        });
+        plot.append(point);
+        points.push(point);
+
+        if (model.stack) {
+          const item = document.createElement('li');
+          const icon = svg('svg', { width: 16, height: 16, viewBox: '-12 -12 24 24', 'aria-hidden': 'true' });
+          const label = document.createElement('span');
+          const name = document.createElement('strong');
+          name.textContent = model.name;
+          label.append(name, ` · ${model.stack}`);
+          icon.append(marker(model, 'memory-legend-icon'));
+          item.append(icon, label);
+          legend.append(item);
+        }
+      });
+      function labelPoints() {
+        const zh = document.documentElement.lang === 'zh-Hans';
+        points.forEach((point, i) => {
+          const [memory, score, density] = format(models[i]);
+          point.setAttribute('aria-label', zh
+            ? `${models[i].name}，权重内存 ${memory}，调和性能 ${score}，HCD ${density}`
+            : `${models[i].name}, ${memory} weight memory, ${score} harmonic performance, HCD ${density}`);
+        });
+      }
+      labelPoints();
+      new MutationObserver(labelPoints).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+      select(0);
+      chart.hidden = false;
+      return plot;
+    }
+    const memoryPlot = drawMemoryChart();
+
+    if ('IntersectionObserver' in window) {
+      const observer = new IntersectionObserver(entries => {
+        for (const { target, isIntersecting, intersectionRatio } of entries) {
+          if (!isIntersecting) target.classList.remove('is-visible');
+          else if (intersectionRatio >= .2) target.classList.add('is-visible');
+        }
+      }, { threshold: [0, .2] });
+      observer.observe(document.querySelector('.diagram'));
+      observer.observe(memoryPlot);
+    }
   </script>
 </body>
 </html>
