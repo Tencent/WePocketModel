@@ -80,7 +80,8 @@
     .demo video { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #0d120e; border: 0; }
     .demo-copy { padding: 20px; border-top: 1px solid var(--line); }
     .demo-copy a { display: inline-block; margin-top: 12px; font-size: .84rem; color: var(--lime); }
-    .result-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    .result-subsection { margin-top: clamp(32px, 6vw, 64px); padding-top: clamp(24px, 4vw, 40px); border-top: 1px solid var(--line); }
+    .result-subsection h3 { margin-bottom: 20px; font-size: clamp(1.5rem, 3.2vw, 2.35rem); line-height: 1.12; letter-spacing: -.045em; }
     .result { margin: 0; padding: 15px; }
     .result a { display: block; background: #fbfcf9; }
     .result-memory a { max-width: 760px; margin-inline: auto; }
@@ -252,11 +253,12 @@
     <section class="section" id="results" aria-labelledby="results-heading">
       <div class="wrap">
         <div class="section-heading"><p class="kicker" data-zh="03 / 评测结果">03 / Evaluation</p><h2 id="results-heading" data-zh="一份内存预算，三类模型能力">Three capabilities in one memory budget</h2><p data-zh="技术报告对 WePM 进行了 30 项嵌入、39 项生成和 7 项决策基准评测。">The technical report evaluates WePM across 30 embedding, 39 generation, and 7 decision benchmarks.</p></div>
-        <div class="result-grid">
-          <figure class="result"><a href="assert/performance.png" aria-label="Open the original benchmark figure" data-zh-aria-label="查看基准评测原图"><img src="assert/performance.png" width="11520" height="3870" loading="lazy" alt="Benchmark results for WePM and comparison models across the three capability families" data-zh-alt="WePM 和对比模型在三类能力上的基准评测结果"></a><figcaption><strong data-zh="基准评测。">Benchmark coverage.</strong> <span data-zh="在报告纳入对比的模型中，WePM-4B 在三类能力的汇总得分中均排名第一。">WePM-4B leads all three capability families by aggregate score among the models compared in the report.</span></figcaption></figure>
-          <figure class="result result-memory"><a href="assert/memory_vs_quality.png" aria-label="Open the original memory and quality figure" data-zh-aria-label="查看内存与性能对比原图"><img src="assert/memory_vs_quality.png" width="1888" height="1440" loading="lazy" alt="Harmonic performance versus BF16 weight memory for WePM-4B and six combinations of separate models" data-zh-alt="WePM-4B 和六组独立三模型组合的调和性能与 BF16 权重内存对比"></a><figcaption><strong data-zh="异构能力密度。">Capability density.</strong> <span data-zh="WePM-4B 的 BF16 权重约占 8 GB 内存，六组独立三模型组合则约需 21–43 GB。">WePM-4B uses about 8 GB of BF16 weights, compared with about 21–43 GB for six three-model combinations.</span></figcaption></figure>
-        </div>
-        <p class="method-note" data-zh="内存比较仅计算 BF16 权重，不含 KV 缓存、激活值和其他运行时开销。">The memory comparison covers BF16 weights only. It excludes KV cache, activations, and runtime overhead.</p>
+        <figure class="result"><a href="assert/performance.png" aria-label="Open the original benchmark figure" data-zh-aria-label="查看基准评测原图"><img src="assert/performance.png" width="11520" height="3870" loading="lazy" alt="Benchmark results for WePM and comparison models across the three capability families" data-zh-alt="WePM 和对比模型在三类能力上的基准评测结果"></a><figcaption><strong data-zh="基准评测。">Benchmark coverage.</strong> <span data-zh="在报告纳入对比的模型中，WePM-4B 在三类能力的汇总得分中均排名第一。">WePM-4B leads all three capability families by aggregate score among the models compared in the report.</span></figcaption></figure>
+        <section class="result-subsection" aria-labelledby="memory-heading">
+          <h3 id="memory-heading" data-zh="异构能力密度：性能与内存对比">Heterogeneous capability density: quality and memory</h3>
+          <figure class="result result-memory"><a href="assert/memory_vs_quality.png" aria-label="Open the original memory and quality figure" data-zh-aria-label="查看内存与性能对比原图"><img src="assert/memory_vs_quality.png" width="1888" height="1440" loading="lazy" alt="Harmonic performance versus BF16 weight memory for WePM-4B and six combinations of separate models" data-zh-alt="WePM-4B 和六组独立三模型组合的调和性能与 BF16 权重内存对比"></a><figcaption data-zh="WePM-4B 的 BF16 权重约占 8 GB 内存，六组独立三模型组合则约需 21–43 GB。">WePM-4B uses about 8 GB of BF16 weights, compared with about 21–43 GB for six three-model combinations.</figcaption></figure>
+          <p class="method-note" data-zh="内存比较仅计算 BF16 权重，不含 KV 缓存、激活值和其他运行时开销。">The memory comparison covers BF16 weights only. It excludes KV cache, activations, and runtime overhead.</p>
+        </section>
       </div>
     </section>
     <section class="section" id="models" aria-labelledby="models-heading">
