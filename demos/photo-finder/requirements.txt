@@ -1,0 +1,6 @@
+fastapi>=0.115
+uvicorn[standard]>=0.30
+faiss-cpu==1.16.0
+numpy==2.5.5
+pillow==12.3.0
+huggingface_hub==2.4.0
