@@ -212,7 +212,7 @@ See the [fine-tuning guide](finetune/) for sample data, training commands, and e
 
 ## Share Your WePM Demo
 
-Built a runnable demo with WePocketModel? Fork this repository, finish your demo under `demo/<demo-name>/` in your fork, then open a `[DEMO]` issue upstream with a permalink to the demo at a specific commit. Wait for a maintainer to confirm before opening a PR to upstream `main`. Demos that fit the project and pass review may be merged. See the [demo contribution guide](demo/README.md) for demo requirements and what to include in your issue.
+Built a runnable demo with WePocketModel? Fork this repository, finish your demo under `demos/<demo-name>/` in your fork, then open a `[DEMO]` issue upstream with a permalink to the demo at a specific commit. Wait for a maintainer to confirm before opening a PR to upstream `main`. Demos that fit the project and pass review may be merged. See the [demo contribution guide](demos/README.md) for demo requirements and what to include in your issue.
 
 ## Project resources
 
