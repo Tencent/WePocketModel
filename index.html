@@ -86,12 +86,15 @@
     .cap-panel p:not(.kicker), .demo p { margin-top: 10px; color: var(--muted); }
     .tags { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; list-style: none; margin: 17px 0 0; }
     .tags li { border: 1px solid var(--line); border-radius: 5px; padding: 2px 8px; background: var(--bg); color: var(--muted); font-size: .74rem; }
-    .example { border: 1px solid var(--line); border-radius: 9px; background: var(--bg); padding: 15px; min-width: 0; }
-    .example pre { margin: 9px 0 0; color: var(--text); font: .81rem/1.7 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+    .example { display: grid; grid-template-columns: minmax(0, 1fr); border: 1px solid var(--line); border-radius: 9px; background: var(--bg); padding: 15px; min-width: 0; }
+    .example pre { grid-area: 2 / 1; margin: 9px 0 0; color: var(--text); font: .81rem/1.7 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
     .example .value { color: var(--accent); }
+    .example .example-typing-copy { display: none; pointer-events: none; user-select: none; }
     @media (prefers-reduced-motion: no-preference) {
-      .example pre::highlight(example-untyped) { color: transparent; }
-      .example pre::highlight(example-cursor) { color: transparent; background-color: var(--accent); }
+      .example.is-typing pre:not(.example-typing-copy) { opacity: 0; user-select: none; }
+      .example.is-typing .example-typing-copy { display: block; contain: size; }
+      .example-typing-copy .is-untyped { color: transparent; }
+      .example-typing-copy .is-cursor { background: var(--accent); }
     }
     .demo-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
     .demo, .result, .models { overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
@@ -455,70 +458,81 @@
     const tabs = Array.from(tablist.querySelectorAll('[role="tab"]'));
     const panels = tabs.map(tab => document.getElementById(tab.getAttribute('aria-controls')));
     function initExampleTyping() {
-      if (!window.CSS?.highlights || !('Highlight' in window) || !('IntersectionObserver' in window)) return;
+      if (!('IntersectionObserver' in window)) return;
       const motion = matchMedia('(prefers-reduced-motion: reduce)');
       const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
       let example;
       let inView = false;
       let frame;
+      let copy;
 
       function stop() {
         cancelAnimationFrame(frame);
-        CSS.highlights.delete('example-untyped');
-        CSS.highlights.delete('example-cursor');
+        if (!copy) return;
+        copy.parentElement.classList.remove('is-typing');
+        copy.remove();
+        copy = null;
       }
       function play() {
         stop();
         if (!inView || motion.matches) return;
 
+        copy = example.cloneNode(true);
+        copy.classList.add('example-typing-copy');
+        copy.setAttribute('aria-hidden', 'true');
+        const walker = document.createTreeWalker(copy, NodeFilter.SHOW_TEXT);
         const nodes = [];
-        const walker = document.createTreeWalker(example, NodeFilter.SHOW_TEXT);
-        let text = '';
-        while (walker.nextNode()) {
-          const node = walker.currentNode;
-          if (!node.length) continue;
-          nodes.push({ node, start: text.length });
-          text += node.data;
+        while (walker.nextNode()) nodes.push(walker.currentNode);
+        const characters = [];
+        for (const node of nodes) {
+          const segments = segmenter ? Array.from(segmenter.segment(node.data), item => item.segment) : Array.from(node.data);
+          const fragment = document.createDocumentFragment();
+          for (const segment of segments) {
+            const letter = document.createElement('span');
+            letter.className = 'is-untyped';
+            letter.textContent = segment;
+            fragment.append(letter);
+            characters.push(letter);
+          }
+          node.replaceWith(fragment);
         }
-        if (!text.length) return;
-        const characters = segmenter ? Array.from(segmenter.segment(text), item => item.segment) : Array.from(text);
-        const offsets = [0];
-        characters.forEach(character => offsets.push(offsets.at(-1) + character.length));
-        const boundary = offset => {
-          const { node, start } = nodes.findLast(item => item.start <= offset);
-          return [node, offset - start];
-        };
-        const remaining = new Range();
-        remaining.setEnd(...boundary(text.length));
-        const cursor = new Range();
+        if (!characters.length) { copy = null; return; }
+        const box = example.parentElement;
+        box.append(copy);
+        box.classList.add('is-typing');
         const duration = Math.min(2100, Math.max(1000, characters.length * 13));
         const start = performance.now();
+        let typed = 0;
+        let cursor;
 
         function type() {
-          const elapsed = performance.now() - start;
-          const index = Math.floor(elapsed * characters.length / duration);
+          const index = Math.floor((performance.now() - start) * characters.length / duration);
           if (index >= characters.length) { stop(); return; }
-          cursor.setStart(...boundary(offsets[index]));
-          cursor.setEnd(...boundary(offsets[index + 1]));
-          remaining.setStart(...boundary(offsets[index + 1]));
+          while (typed < index) characters[typed++].classList.remove('is-untyped');
+          let next = index;
+          while (next < characters.length && !characters[next].textContent.trim()) next++;
+          if (cursor !== characters[next]) {
+            cursor?.classList.remove('is-cursor');
+            cursor = characters[next];
+            cursor?.classList.add('is-cursor');
+          }
           frame = requestAnimationFrame(type);
         }
-        CSS.highlights.set('example-untyped', new Highlight(remaining));
-        CSS.highlights.set('example-cursor', new Highlight(cursor));
         type();
       }
+      const revealThreshold = .1;
       const observer = new IntersectionObserver(entries => {
         for (const entry of entries) {
           if (entry.target !== example) continue;
           if (!entry.isIntersecting && inView) {
             inView = false;
             stop();
-          } else if (entry.isIntersecting && entry.intersectionRatio >= .2 && !inView) {
+          } else if (entry.isIntersecting && entry.intersectionRatio >= revealThreshold && !inView) {
             inView = true;
             play();
           }
         }
-      }, { threshold: [0, .2] });
+      }, { threshold: [0, revealThreshold] });
       new MutationObserver(play).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
       motion.addEventListener('change', play);
       return panel => {
