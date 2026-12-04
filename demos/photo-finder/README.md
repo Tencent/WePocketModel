@@ -1,6 +1,6 @@
-# PhotoFinder: Local Image Retrieval Demo
+<h1 align="center">PhotoFinder: Local Image Retrieval Demo</h1>
 
-[中文](README_zh.md)
+<p align="center"><sub><a href="README_zh.md">中文</a> · English</sub></p>
 
 A locally deployed image retrieval demo. Given an image directory, it scans all image files, extracts image representations with WePocketModel, deduplicates by MD5, and builds a FAISS index. The left panel shows indexed images; the right panel supports natural-language queries to retrieve top-k similar images, as well as follow-up questions about the results.
 
