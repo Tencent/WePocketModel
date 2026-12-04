@@ -10,6 +10,7 @@ const state = {
   view: "libs",
   indexLibId: null,
   modelSize: null,
+  modelSwitched: false,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -333,7 +334,8 @@ function updateModelChip(st) {
 function updateChatStatus(st) {
   const chip = $("chat-status");
   const btnIndexAll = $("btn-index-all");
-  const libs = (st && st.libraries) || [];
+  // 优先用最新的 state.libs（loadLibraries 已更新），否则回退到传入的 st.libraries
+  const libs = (state.libs && state.libs.length) ? state.libs : ((st && st.libraries) || []);
   const ids = collectLibIds();
   let count = 0;
   if (ids == null) {
@@ -344,9 +346,10 @@ function updateChatStatus(st) {
   chip.textContent = count > 0 ? `可检索 ${count} 张` : "暂无索引";
   chip.className = "chip " + (count > 0 ? "ok" : "warn");
 
-  // 当前模型没有任何索引，但至少一个库有已记录的目录 → 显示一键重建按钮
+  // 至少一个库有已记录的目录才可能显示重建按钮
   const hasDirs = libs.some((l) => Array.isArray(l.dirs) && l.dirs.length > 0);
-  if (count === 0 && hasDirs) {
+  // 显示条件：刚切换过模型（提示用户为新模型补建索引），或当前模型完全没索引
+  if (hasDirs && (state.modelSwitched || count === 0)) {
     btnIndexAll.classList.remove("hidden");
   } else {
     btnIndexAll.classList.add("hidden");
@@ -766,6 +769,8 @@ async function reindexCurrentLib() {
       });
     }
     state.indexLibId = lib.id;
+    state.modelSwitched = false;
+    if (state.status) updateChatStatus(state.status);
     $("scan-info").textContent = "已开始用当前模型重新建索引";
     uiToast("已开始重新建索引，进度见右上角");
   } catch (e) {
@@ -796,6 +801,8 @@ async function reindexAllLibs() {
       }
     }
     uiToast(`已开始为 ${libs.length} 个库重建索引，进度见右上角`);
+    state.modelSwitched = false;
+    if (state.status) updateChatStatus(state.status);
     if (state.view === "library") await loadAllImages();
   } catch (e) {
     uiToast("重建失败：" + e.message);
@@ -878,6 +885,7 @@ $("model-select").onchange = async () => {
     await refreshStatus();
     // 主动等待模型加载完成，然后刷新库列表与网格
     await waitModelReady(target);
+    state.modelSwitched = true;
     await loadLibraries();
     if (state.view === "library") await loadAllImages();
     uiToast(`${target.toUpperCase()} 模型已就绪`);
