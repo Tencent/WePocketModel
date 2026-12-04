@@ -168,6 +168,7 @@ def _run_index(path: str, dim: int, lib_id: str, force: bool):
 
 
 def _persist(lib_id: str, dim: int, md5s: list[str], vectors: list[np.ndarray]):
+    embeddings_path(lib_id, dim).parent.mkdir(parents=True, exist_ok=True)
     np.save(embeddings_path(lib_id, dim), np.asarray(vectors, dtype=np.float32))
     save_embmeta(lib_id, dim, md5s)
     _build_index(lib_id, dim, vectors)

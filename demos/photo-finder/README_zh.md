@@ -4,6 +4,11 @@
 
 本地部署的图像检索 Demo。给定一个图片目录，自动扫描其中所有图像文件，用 WePocketModel 提取图像表征，按 MD5 去重后构建 FAISS 索引。前端左侧展示已入库图片，右侧对话可以用自然语言检索 top-k 相似图片，也可以针对检索结果继续追问。
 
+<div align="center">
+  <img src="docs/screenshot.jpg" alt="PhotoFinder 检索示例" width="800">
+  <p><sub>检索示例：输入「找长颈鹿的图片」，返回带相似度分数的 top-k 结果</sub></p>
+</div>
+
 ## 使用场景与 WePM 能力
 
 - 检索：用一句话在本地图片库中召回相似图片，向量空间为 WePM 多模态 embedding（L2 归一化，内积等价余弦相似度）
@@ -13,8 +18,28 @@
 
 ## WePM 权重版本
 
-- 权重：`tencent/WePocketModel1.0-4B-MLX`（官方 MLX 版，约 8.5GB）
-- 运行时：随模型仓库自带的 `requirements.txt` 安装，包含 `mlx`、`mlx-lm`、`mlx-vlm` 等，当前验证版本见 `model_requirements.txt`
+支持 WePM 1.0 的 2B 和 4B 两种规格（MLX 运行时），启动时自动检测已下载的模型。
+
+| 规格 | 仓库 | 权重体积（约） |
+| --- | --- | --- |
+| 2B | `tencent/WePocketModel1.0-2B-MLX` | 约 4.3GB |
+| 4B | `tencent/WePocketModel1.0-4B-MLX` | 约 8.5GB |
+
+模型规格的默认选择规则：
+
+- 本地只下载了一个规格 → 自动使用该规格
+- 两个规格都已下载 → 默认使用 4b，也可在页面右上角下拉切换
+- 都未下载 → 默认 4b，下载后使用
+
+也可通过环境变量 `PHOTOFINDER_MODEL` 显式指定初始规格：
+
+```bash
+PHOTOFINDER_MODEL=2b ./run.sh
+```
+
+两个规格都下载后，可在页面右上角的下拉框里随时切换 2B / 4B，切换时自动卸载旧模型并加载新模型。
+
+运行时随模型仓库自带的 `requirements.txt` 安装，包含 `mlx`、`mlx-lm`、`mlx-vlm` 等，当前验证版本见 `model_requirements.txt`。
 
 ## 已验证的系统与硬件
 
@@ -110,7 +135,8 @@ data/
 环境变量：
 
 - `PHOTOFINDER_DATA_DIR`：数据目录位置，默认 `./data`
-- `PHOTOFINDER_MODEL_REPO`：模型仓库，默认 `tencent/WePocketModel1.0-4B-MLX`
+- `PHOTOFINDER_MODEL`：模型规格，`2b` 或 `4b`，默认 `4b`
+- `PHOTOFINDER_MODEL_REPO`：模型仓库，默认按规格取 `tencent/WePocketModel1.0-4B-MLX` 或 `tencent/WePocketModel1.0-2B-MLX`
 - `PHOTOFINDER_QUANTIZE_BITS`：设为 `4` 或 `8` 启用权重量化，默认不量化（bf16）
 
 ## 说明与已知限制

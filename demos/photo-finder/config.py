@@ -12,9 +12,108 @@ APP_DIR = Path(__file__).resolve().parent
 DATA_DIR = Path(os.environ.get("PHOTOFINDER_DATA_DIR", str(APP_DIR / "data"))).resolve()
 
 # WePM 模型：Apple Silicon 使用官方 MLX 版本（无需 PyTorch）。
-MODEL_REPO = os.environ.get("PHOTOFINDER_MODEL_REPO", "tencent/WePocketModel1.0-4B-MLX")
-MODEL_DIR = DATA_DIR / "checkpoints" / "WePocketModel1.0-4B-MLX"
-RUNTIME_DIR = MODEL_DIR / "runtime"
+# 支持 2B / 4B 两种规格，可通过环境变量 PHOTOFINDER_MODEL 指定初始规格，
+# 也可在运行中通过 /api/model/switch 接口切换。
+# 每个规格有独立的仓库名与本地目录名。
+MODEL_SPECS = {
+    "2b": {
+        "repo": "tencent/WePocketModel1.0-2B-MLX",
+        "dirname": "WePocketModel1.0-2B-MLX",
+    },
+    "4b": {
+        "repo": "tencent/WePocketModel1.0-4B-MLX",
+        "dirname": "WePocketModel1.0-4B-MLX",
+    },
+}
+
+def model_spec(size: str) -> dict:
+    """返回某规格的仓库名与本地目录名。"""
+    if size not in MODEL_SPECS:
+        raise ValueError(f"未知模型规格：{size!r}")
+    return MODEL_SPECS[size]
+
+
+def is_size_downloaded(size: str) -> bool:
+    """判断某规格的模型是否已下载完整（基于本地目录 + 权重分片）。"""
+    import json
+
+    model_dir = DATA_DIR / "checkpoints" / model_spec(size)["dirname"]
+    runtime_dir = model_dir / "runtime"
+    if not model_dir.is_dir() or not (runtime_dir / "wepm_mlx").is_dir():
+        return False
+    idx_file = model_dir / "model.safetensors.index.json"
+    if not idx_file.is_file():
+        return False
+    try:
+        data = json.loads(idx_file.read_text(encoding="utf-8"))
+        shards = {model_dir / name for name in data.get("weight_map", {}).values()}
+        return bool(shards) and all(p.is_file() for p in shards)
+    except (OSError, ValueError):
+        return False
+
+
+def _detect_initial_model_size() -> str:
+    """自动决定初始模型规格。
+
+    优先级：
+    1. 环境变量 PHOTOFINDER_MODEL 显式指定（合法值直接采用）。
+    2. 本地只下载了一个规格 → 自动用那一个。
+    3. 两个都下载或都没下载 → 默认 4b。
+    """
+    env = os.environ.get("PHOTOFINDER_MODEL", "").strip().lower()
+    if env:
+        if env not in MODEL_SPECS:
+            raise ValueError(
+                f"PHOTOFINDER_MODEL 必须是 {' / '.join(MODEL_SPECS)} 之一，实际为 {env!r}"
+            )
+        return env
+
+    downloaded = [size for size in MODEL_SPECS if is_size_downloaded(size)]
+    if len(downloaded) == 1:
+        return downloaded[0]
+    return "4b"
+
+
+# 当前模型规格（运行时可被 switch_model_size 修改）。
+CURRENT_MODEL_SIZE = _detect_initial_model_size()
+
+
+def current_model_size() -> str:
+    """返回当前模型规格（2b 或 4b）。"""
+    return CURRENT_MODEL_SIZE
+
+
+def switch_model_size(size: str) -> None:
+    """运行时切换模型规格（调用方需先卸载旧模型再重新加载）。"""
+    global CURRENT_MODEL_SIZE
+    if size not in MODEL_SPECS:
+        raise ValueError(f"未知模型规格：{size!r}")
+    CURRENT_MODEL_SIZE = size
+
+
+def current_model_repo() -> str:
+    """返回当前规格对应的仓库名，允许 PHOTOFINDER_MODEL_REPO 覆盖。"""
+    override = os.environ.get("PHOTOFINDER_MODEL_REPO", "").strip()
+    if override:
+        return override
+    return model_spec(CURRENT_MODEL_SIZE)["repo"]
+
+
+def current_model_dir() -> Path:
+    """返回当前规格对应的本地模型目录。"""
+    return DATA_DIR / "checkpoints" / model_spec(CURRENT_MODEL_SIZE)["dirname"]
+
+
+def current_runtime_dir() -> Path:
+    """返回当前规格模型自带的运行时目录。"""
+    return current_model_dir() / "runtime"
+
+
+# 兼容旧代码的别名：默认指向当前规格。
+MODEL_SIZE = CURRENT_MODEL_SIZE
+MODEL_REPO = current_model_repo()
+MODEL_DIR = current_model_dir()
+RUNTIME_DIR = current_runtime_dir()
 
 INDEX_DIR = DATA_DIR / "index"
 THUMB_DIR = DATA_DIR / "thumbs"

@@ -8,7 +8,7 @@
   <link rel="manifest" href="/static/manifest.json">
   <link rel="icon" href="/static/icon-512.png">
   <link rel="apple-touch-icon" href="/static/icon-512.png">
-  <link rel="stylesheet" href="/static/style.css?v=30">
+  <link rel="stylesheet" href="/static/style.css?v=32">
 </head>
 <body>
   <header class="topbar">
@@ -25,7 +25,11 @@
       </div>
     </div>
     <div class="top-actions">
-      <button id="btn-model" class="btn">模型：未下载</button>
+      <div class="model-control">
+        <label class="model-label">模型</label>
+        <select id="model-select" class="btn"></select>
+        <button id="btn-model-action" class="btn">加载</button>
+      </div>
       <div id="progress-card" class="progress-card">
         <div class="progress-head">
           <span id="progress-label">就绪</span>
@@ -98,6 +102,10 @@
           </button>
         </div>
         <span id="chat-status" class="chip">未知</span>
+        <button id="btn-index-all" class="btn accent small hidden" title="用当前模型对所有已记录目录的库重建索引">
+          <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M13 3L5 14h6l-1 7 8-11h-6l1-7z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+          一键重建索引
+        </button>
       </div>
       <div id="lib-scope" class="lib-scope"></div>
       <div id="chat" class="chat"></div>
@@ -135,6 +143,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=30"></script>
+  <script src="/static/app.js?v=35"></script>
 </body>
 </html>

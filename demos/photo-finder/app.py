@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 import config
-from download import is_downloaded, start_download
+from download import is_downloaded, is_size_downloaded, start_download
 from engine import EngineError, get_engine
 from indexer import is_running as index_is_running
 from indexer import list_images, start_index
@@ -95,6 +95,14 @@ def status():
     libs = list_libraries()
     busy = bool(p.get("running") and p.get("job") in ("model_download", "model_load"))
     total_images = sum(lib.get("count", 0) for lib in libs)
+    model_specs = [
+        {
+            "size": size,
+            "repo": spec["repo"],
+            "downloaded": is_size_downloaded(size),
+        }
+        for size, spec in config.MODEL_SPECS.items()
+    ]
     return {
         "app": config.APP_NAME,
         "allowed_dims": list(config.ALLOWED_DIMS),
@@ -102,10 +110,13 @@ def status():
         "model": {
             "downloaded": is_downloaded(),
             "loaded": engine.loaded,
-            "dir": str(config.MODEL_DIR),
+            "size": config.current_model_size(),
+            "repo": config.current_model_repo(),
+            "dir": str(config.current_model_dir()),
             "quantize_bits": config.QUANTIZE_BITS,
             "busy": busy,
         },
+        "model_specs": model_specs,
         "libraries": libs,
         "stats": {"known_images": total_images, "indexing": index_is_running()},
         "progress": p,
@@ -265,6 +276,47 @@ def model_load():
 def model_unload():
     get_engine().unload()
     return {"loaded": False}
+
+
+class ModelSwitchRequest(BaseModel):
+    size: str
+
+
+@app.post("/api/model/switch")
+def model_switch(req: ModelSwitchRequest):
+    """切换模型规格（2b / 4b）：先卸载旧模型，再切换目录并加载新模型。"""
+    size = req.size.strip().lower()
+    if size not in config.MODEL_SPECS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"模型规格必须是 {' / '.join(config.MODEL_SPECS)} 之一",
+        )
+    if not is_size_downloaded(size):
+        raise HTTPException(
+            status_code=400,
+            detail=f"{size} 模型尚未下载，请先下载后再切换",
+        )
+
+    engine = get_engine()
+    engine.unload()
+    config.switch_model_size(size)
+
+    def run():
+        try:
+            set_progress(
+                job="model_load", running=True, stage="loading", total=0, done=0,
+                message=f"正在加载 {size} 模型…", error=None,
+            )
+            get_engine().load()
+            set_progress(
+                running=False, stage="done", percent=1.0,
+                message=f"{size} 模型已就绪",
+            )
+        except Exception as e:
+            set_progress(running=False, stage="error", error=f"{type(e).__name__}: {e}")
+
+    threading.Thread(target=run, daemon=True).start()
+    return {"switched": True, "size": size, "loading": True}
 
 
 # ---------------------------------------------------------------- 会话

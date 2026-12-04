@@ -33,21 +33,13 @@ class _TqdmToProgress:
 
 
 def is_downloaded() -> bool:
-    if not config.MODEL_DIR.is_dir():
-        return False
-    if not (config.RUNTIME_DIR / "wepm_mlx").is_dir():
-        return False
-    idx_file = config.MODEL_DIR / "model.safetensors.index.json"
-    if not idx_file.is_file():
-        return False
-    try:
-        import json
+    """检查当前规格的模型是否已下载完整。"""
+    return config.is_size_downloaded(config.current_model_size())
 
-        data = json.loads(idx_file.read_text(encoding="utf-8"))
-        shards = {config.MODEL_DIR / name for name in data.get("weight_map", {}).values()}
-        return bool(shards) and all(p.is_file() for p in shards)
-    except (OSError, ValueError):
-        return False
+
+def is_size_downloaded(size: str) -> bool:
+    """检查指定规格的模型是否已下载完整（用于切换前判断）。"""
+    return config.is_size_downloaded(size)
 
 
 def start_download() -> bool:
@@ -61,12 +53,14 @@ def start_download() -> bool:
         try:
             from huggingface_hub import HfApi, hf_hub_download
 
+            repo = config.current_model_repo()
+            model_dir = config.current_model_dir()
             set_progress(
                 job="model_download", running=True, stage="downloading",
                 total=0, done=0, current="", error=None, percent=0.0,
                 message="正在获取模型文件列表…",
             )
-            files = sorted(HfApi().list_repo_files(config.MODEL_REPO))
+            files = sorted(HfApi().list_repo_files(repo))
             for i, name in enumerate(files):
                 set_progress(
                     done=i, total=len(files), current=name,
@@ -74,8 +68,8 @@ def start_download() -> bool:
                     percent=round(i / len(files), 4),
                 )
                 hf_hub_download(
-                    repo_id=config.MODEL_REPO, filename=name,
-                    local_dir=str(config.MODEL_DIR), tqdm_class=_TqdmToProgress,
+                    repo_id=repo, filename=name,
+                    local_dir=str(model_dir), tqdm_class=_TqdmToProgress,
                 )
             set_progress(
                 running=False, stage="done", total=len(files), done=len(files),

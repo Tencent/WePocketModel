@@ -56,7 +56,8 @@ class WePMEngine:
 
     # ---------------------------------------------------------- 实现
     def _load_impl(self):
-        runtime_dir = config.RUNTIME_DIR
+        runtime_dir = config.current_runtime_dir()
+        model_dir = config.current_model_dir()
         if str(runtime_dir) not in sys.path:
             sys.path.insert(0, str(runtime_dir))
         import mlx.core as mx
@@ -65,7 +66,7 @@ class WePMEngine:
         kwargs = {}
         if config.QUANTIZE_BITS:
             kwargs["quantize_bits"] = config.QUANTIZE_BITS
-        self._rt = WePMRuntime(str(config.MODEL_DIR), dtype=mx.bfloat16, **kwargs)
+        self._rt = WePMRuntime(str(model_dir), dtype=mx.bfloat16, **kwargs)
 
     def load(self):
         if self.loaded:

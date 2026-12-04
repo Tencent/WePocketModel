@@ -63,6 +63,14 @@ html, body {
 .brand-name { font-size: 17px; font-weight: 700; letter-spacing: .4px; }
 .brand .sub { margin-left: 10px; font-size: 12px; font-weight: 400; color: var(--muted); }
 .top-actions { display: flex; align-items: center; gap: 14px; }
+.model-control { display: flex; align-items: center; gap: 8px; }
+.model-label { font-size: 12px; color: var(--muted); }
+.model-control select.btn {
+  min-width: 76px;
+  cursor: pointer;
+  appearance: auto;
+}
+.model-control select.btn:disabled { opacity: .5; cursor: not-allowed; }
 
 /* ---------- 进度卡片 ---------- */
 .progress-card {
@@ -337,10 +345,21 @@ select:focus, #topk-input:focus { border-color: var(--accent); }
 .grid-empty {
   color: var(--muted);
   text-align: center;
-  padding: 80px 0;
+  padding: 60px 0;
   font-size: 13px;
   line-height: 2;
 }
+.grid-empty .dir-chip {
+  display: inline-block;
+  margin: 3px 4px;
+  padding: 2px 10px;
+  background: var(--glass-2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--text);
+}
+.grid-empty .btn { margin-top: 14px; }
 
 /* ---------- 右侧对话 ---------- */
 .chat-head {
@@ -372,6 +391,12 @@ select:focus, #topk-input:focus { border-color: var(--accent); }
 }
 .chip.ok { color: var(--accent-2); border-color: rgba(52, 201, 142, 0.5); background: rgba(52, 201, 142, 0.1); }
 .chip.warn { color: #e5c07b; border-color: rgba(229, 192, 123, 0.5); background: rgba(229, 192, 123, 0.1); }
+#btn-index-all {
+  flex-shrink: 0;
+  font-size: 11px;
+  padding: 4px 10px;
+  white-space: nowrap;
+}
 .chip.err { color: var(--danger); border-color: rgba(255, 107, 129, 0.5); background: rgba(255, 107, 129, 0.1); }
 
 .lib-scope {

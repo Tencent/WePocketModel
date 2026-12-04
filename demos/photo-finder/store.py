@@ -124,16 +124,23 @@ def save_metadata(lib_id: str, meta: dict[str, dict]) -> None:
     _save_json(metadata_path(lib_id), meta)
 
 
+def _model_subdir() -> str:
+    """索引按模型规格隔离，返回当前规格对应的子目录名。"""
+    import config
+
+    return config.current_model_size()
+
+
 def embmeta_path(lib_id: str, dim: int) -> Path:
-    return lib_dir(lib_id) / f"embmeta_{dim}.json"
+    return lib_dir(lib_id) / _model_subdir() / f"embmeta_{dim}.json"
 
 
 def embeddings_path(lib_id: str, dim: int) -> Path:
-    return lib_dir(lib_id) / f"embeddings_{dim}.npy"
+    return lib_dir(lib_id) / _model_subdir() / f"embeddings_{dim}.npy"
 
 
 def index_path(lib_id: str, dim: int) -> Path:
-    return lib_dir(lib_id) / f"index_{dim}.faiss"
+    return lib_dir(lib_id) / _model_subdir() / f"index_{dim}.faiss"
 
 
 def load_embmeta(lib_id: str, dim: int) -> dict:

@@ -9,6 +9,7 @@ const state = {
   openLib: null,
   view: "libs",
   indexLibId: null,
+  modelSize: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -120,7 +121,23 @@ function rebuildLayout() {
 function renderGridWindow() {
   const grid = $("grid");
   if (!GRID.items.length) {
-    grid.innerHTML = '<div class="grid-empty">尚无已提取表征的图片。<br>请在上方输入目录，先扫描再开始建索引。</div>';
+    // 判断当前库是否有目录但当前模型尚未建索引
+    const lib = (state.libs || []).find((l) => l.id === state.openLib);
+    const hasDirs = lib && Array.isArray(lib.dirs) && lib.dirs.length > 0;
+    const modelSize = (state.status && state.status.model && state.status.model.size) || "";
+    if (hasDirs) {
+      grid.innerHTML =
+        '<div class="grid-empty">' +
+          `当前模型（${esc(modelSize.toUpperCase())}）尚未为这个库建索引。<br>` +
+          '已记录的图片目录：<br>' +
+          lib.dirs.map((d) => `<span class="dir-chip">${esc(d)}</span>`).join("") +
+          '<br><button id="btn-reindex" class="btn accent">用当前模型重新建索引</button>' +
+        '</div>';
+      const btn = grid.querySelector("#btn-reindex");
+      if (btn) btn.onclick = () => reindexCurrentLib();
+    } else {
+      grid.innerHTML = '<div class="grid-empty">尚无已提取表征的图片。<br>请在上方输入目录，先扫描再开始建索引。</div>';
+    }
     GRID.lastSig = "";
     return;
   }
@@ -254,8 +271,10 @@ function updateProgress(p) {
     }
   }
   if (!p.running && state.lastRunning) {
-    onJobFinished(state.lastJob);
+    const job = state.lastJob;
     state.lastJob = null;
+    // 任务完成后的刷新放在异步里执行，避免阻塞轮询
+    onJobFinished(job).catch((e) => console.error("onJobFinished 出错:", e));
   }
   state.lastRunning = p.running;
   syncIndexGrid(p);
@@ -265,7 +284,8 @@ async function onJobFinished(job) {
   $("dim-select").disabled = false;
   state.indexLibId = null;
   await refreshStatus();
-  if (job === "index" && state.view === "library") {
+  if (state.view === "library" && (job === "index" || job === "model_load")) {
+    await loadLibraries();
     await loadAllImages();
   }
 }
@@ -279,16 +299,40 @@ async function refreshStatus() {
 }
 
 function updateModelChip(st) {
-  const btn = $("btn-model");
+  const sel = $("model-select");
+  const btn = $("btn-model-action");
   const m = st.model;
-  if (m.busy) btn.textContent = "模型：处理中…";
-  else if (m.loaded) btn.textContent = "模型：已加载（点击卸载）";
-  else if (m.downloaded) btn.textContent = "模型：已下载（点击加载）";
-  else btn.textContent = "模型：未下载（点击下载）";
+  const specs = st.model_specs || [];
+
+  // 填充模型规格下拉（选项变化时重建）
+  const sig = specs.map((s) => s.size + (s.downloaded ? "1" : "0")).join(",");
+  if (specs.length && sel.dataset.sig !== sig) {
+    sel.innerHTML = "";
+    for (const s of specs) {
+      const opt = document.createElement("option");
+      opt.value = s.size;
+      opt.textContent = s.size.toUpperCase() + (s.downloaded ? "" : "（未下载）");
+      sel.appendChild(opt);
+    }
+    sel.dataset.sig = sig;
+  }
+  if (specs.length && m.size) {
+    sel.value = m.size;
+  }
+
+  // 更新加载/卸载按钮文字
+  if (m.busy) btn.textContent = "处理中…";
+  else if (m.loaded) btn.textContent = "卸载";
+  else if (m.downloaded) btn.textContent = "加载";
+  else btn.textContent = "下载";
+
+  // 记录当前规格，供切换判断
+  state.modelSize = m.size;
 }
 
 function updateChatStatus(st) {
   const chip = $("chat-status");
+  const btnIndexAll = $("btn-index-all");
   const libs = (st && st.libraries) || [];
   const ids = collectLibIds();
   let count = 0;
@@ -299,6 +343,14 @@ function updateChatStatus(st) {
   }
   chip.textContent = count > 0 ? `可检索 ${count} 张` : "暂无索引";
   chip.className = "chip " + (count > 0 ? "ok" : "warn");
+
+  // 当前模型没有任何索引，但至少一个库有已记录的目录 → 显示一键重建按钮
+  const hasDirs = libs.some((l) => Array.isArray(l.dirs) && l.dirs.length > 0);
+  if (count === 0 && hasDirs) {
+    btnIndexAll.classList.remove("hidden");
+  } else {
+    btnIndexAll.classList.add("hidden");
+  }
 }
 
 function collectLibIds() {
@@ -696,6 +748,62 @@ $("btn-index").onclick = async () => {
   }
 };
 
+// 用当前模型对库已记录的目录重新建索引
+async function reindexCurrentLib() {
+  const lib = (state.libs || []).find((l) => l.id === state.openLib);
+  if (!lib || !Array.isArray(lib.dirs) || !lib.dirs.length) {
+    uiToast("该库没有记录的图片目录");
+    return;
+  }
+  const dim = parseInt($("dim-select").value, 10);
+  try {
+    // 依次对每个目录建索引
+    for (const dir of lib.dirs) {
+      await api("/api/index", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: dir, dim, force: false, lib_id: lib.id }),
+      });
+    }
+    state.indexLibId = lib.id;
+    $("scan-info").textContent = "已开始用当前模型重新建索引";
+    uiToast("已开始重新建索引，进度见右上角");
+  } catch (e) {
+    uiToast("重建失败：" + e.message);
+  }
+}
+
+// 一键重建：对所有有目录记录的库，用当前模型批量建索引
+async function reindexAllLibs() {
+  const libs = (state.libs || []).filter((l) => Array.isArray(l.dirs) && l.dirs.length > 0);
+  if (!libs.length) {
+    uiToast("没有可重建索引的库（缺少目录记录）");
+    return;
+  }
+  const dim = parseInt($("dim-select").value, 10);
+  const total = libs.reduce((s, l) => s + l.dirs.length, 0);
+  try {
+    let done = 0;
+    for (const lib of libs) {
+      for (const dir of lib.dirs) {
+        await api("/api/index", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ path: dir, dim, force: false, lib_id: lib.id }),
+        });
+        done += 1;
+        $("scan-info").textContent = `已提交 ${done}/${total} 个目录`;
+      }
+    }
+    uiToast(`已开始为 ${libs.length} 个库重建索引，进度见右上角`);
+    if (state.view === "library") await loadAllImages();
+  } catch (e) {
+    uiToast("重建失败：" + e.message);
+  }
+}
+
+$("btn-index-all").onclick = reindexAllLibs;
+
 $("dim-select").onchange = async () => {
   state.dim = parseInt($("dim-select").value, 10);
   await loadAllImages();
@@ -747,12 +855,57 @@ window.addEventListener("resize", () => {
   applyGridResize();
 });
 
-$("btn-model").onclick = async () => {
+// 模型下拉切换：选中不同规格时触发切换
+$("model-select").onchange = async () => {
+  const target = $("model-select").value;
+  if (!target || target === state.modelSize) return;
+  try {
+    const st = await refreshStatus();
+    const spec = (st.model_specs || []).find((s) => s.size === target);
+    if (!spec) return;
+    if (!spec.downloaded) {
+      uiToast(`${target.toUpperCase()} 模型尚未下载`);
+      // 还原选择
+      await refreshStatus();
+      return;
+    }
+    await api("/api/model/switch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ size: target }),
+    });
+    uiToast(`正在切换到 ${target.toUpperCase()} 模型…`);
+    await refreshStatus();
+    // 主动等待模型加载完成，然后刷新库列表与网格
+    await waitModelReady(target);
+    await loadLibraries();
+    if (state.view === "library") await loadAllImages();
+    uiToast(`${target.toUpperCase()} 模型已就绪`);
+  } catch (e) {
+    uiToast("切换失败：" + e.message);
+    await refreshStatus();
+  }
+};
+
+// 轮询等待目标模型加载完成（最多 180 秒）
+async function waitModelReady(targetSize, timeoutMs = 180000) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const st = await api("/api/status");
+      if (st.model.size === targetSize && st.model.loaded) return;
+    } catch (_) { /* 继续等待 */ }
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+}
+
+// 加载/卸载/下载按钮
+$("btn-model-action").onclick = async () => {
   try {
     const st = await refreshStatus();
     if (!st.model.downloaded) {
       await api("/api/model/download", { method: "POST" });
-      uiToast("已开始下载模型（约 8.5GB），进度见右上角");
+      uiToast("已开始下载模型，进度见右上角");
     } else if (!st.model.loaded && !st.model.busy) {
       await api("/api/model/load", { method: "POST" });
       uiToast("正在加载模型，请稍候");

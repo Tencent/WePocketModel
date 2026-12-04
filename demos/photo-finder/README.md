@@ -4,6 +4,11 @@
 
 A locally deployed image retrieval demo. Given an image directory, it scans all image files, extracts image representations with WePocketModel, deduplicates by MD5, and builds a FAISS index. The left panel shows indexed images; the right panel supports natural-language queries to retrieve top-k similar images, as well as follow-up questions about the results.
 
+<div align="center">
+  <img src="docs/screenshot.jpg" alt="PhotoFinder search example" width="800">
+  <p><sub>Search example: query "find giraffe photos" returns top-k results with similarity scores</sub></p>
+</div>
+
 ## Use Case and WePM Capabilities
 
 - Retrieval: recall similar images from a local library with a natural-language query, using WePM multimodal embeddings (L2-normalized, inner product equals cosine similarity)
@@ -13,8 +18,28 @@ A locally deployed image retrieval demo. Given an image directory, it scans all 
 
 ## WePM Model Version
 
-- Weights: `tencent/WePocketModel1.0-4B-MLX` (official MLX version, ~8.5GB)
-- Runtime: installed from the `requirements.txt` bundled with the model repo, including `mlx`, `mlx-lm`, `mlx-vlm`, etc. See `model_requirements.txt` for the verified versions.
+Supports both WePM 1.0 2B and 4B variants (MLX runtime), auto-detecting which models are downloaded at startup.
+
+| Size | Repo | Weight size (approx.) |
+| --- | --- | --- |
+| 2B | `tencent/WePocketModel1.0-2B-MLX` | ~4.3GB |
+| 4B | `tencent/WePocketModel1.0-4B-MLX` | ~8.5GB |
+
+Default model selection rules:
+
+- Only one size downloaded → that size is used automatically
+- Both sizes downloaded → defaults to 4b, switchable from the top-right dropdown
+- Neither downloaded → defaults to 4b, used after download
+
+You can also explicitly set the initial size via the `PHOTOFINDER_MODEL` environment variable:
+
+```bash
+PHOTOFINDER_MODEL=2b ./run.sh
+```
+
+Once both sizes are downloaded, you can switch between 2B and 4B anytime from the top-right dropdown; switching automatically unloads the old model and loads the new one.
+
+The runtime is installed from the `requirements.txt` bundled with the model repo, including `mlx`, `mlx-lm`, `mlx-vlm`, etc. See `model_requirements.txt` for the verified versions.
 
 ## Verified System and Hardware
 
@@ -109,7 +134,8 @@ data/
 Environment variables:
 
 - `PHOTOFINDER_DATA_DIR`: data directory location, default `./data`
-- `PHOTOFINDER_MODEL_REPO`: model repo, default `tencent/WePocketModel1.0-4B-MLX`
+- `PHOTOFINDER_MODEL`: model size, `2b` or `4b`, default `4b`
+- `PHOTOFINDER_MODEL_REPO`: model repo, defaults to `tencent/WePocketModel1.0-4B-MLX` or `tencent/WePocketModel1.0-2B-MLX` based on the size
 - `PHOTOFINDER_QUANTIZE_BITS`: set to `4` or `8` to enable weight quantization, default no quantization (bf16)
 
 ## Notes and Known Limitations
