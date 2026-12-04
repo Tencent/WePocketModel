@@ -210,6 +210,10 @@ Actual memory use depends on the input and context length. GGUF weight file size
 To avoid degrading other task capabilities when adapting a single task, WePM supports LoRA fine-tuning with verl, keeping the shared base model frozen and training separate adapters for generation, retrieval, and decision tasks.
 See the [fine-tuning guide](finetune/) for sample data, training commands, and examples of loading adapters on demand.
 
+## Share Your WePM Demo
+
+Built a runnable demo with WePocketModel? Fork this repository, finish your demo under `demo/<demo-name>/` in your fork, then open a `[DEMO]` issue upstream with a permalink to the demo at a specific commit. Wait for a maintainer to confirm before opening a PR to upstream `main`. Demos that fit the project and pass review may be merged. See the [demo contribution guide](demo/README.md) for demo requirements and what to include in your issue.
+
 ## Project resources
 
 [Model weights](#model-weights) · [Checkpoint downloads](checkpoints/README.md) · [Inference guide](inference/README.md) · [Runnable examples](examples/README.md)

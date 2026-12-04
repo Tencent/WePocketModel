@@ -208,6 +208,10 @@ python runtime/infer_mlx.py --model . --task decision \
 为避免单一任务微调影响其他任务能力，WePM 支持基于 verl 的 LoRA 微调，冻结共享底座权重，为生成、检索和决策任务训练独立适配器。
 提供示例数据、训练命令及按需加载适配器的推理示例，详见[微调指南](finetune/)。
 
+## 分享你的 WePM Demo
+
+欢迎分享基于 WePocketModel 的可运行 Demo。请先 Fork 本仓库，在自己的 fork 中完成 `demo/<demo-name>/` 下的 Demo，再到上游仓库提交标题以 `[DEMO]` 开头的 Issue，并附上指向该 Demo 特定提交的永久链接。维护者确认后再向上游 `main` 提 PR；符合项目范围并通过审查的 Demo 才可合并。Demo 规范和 Issue 要求见 [Demo 贡献指南](demo/README_zh.md)。
+
 ## 项目资源
 
 [模型权重](#模型权重) · [权重下载指南](checkpoints/README.md) · [推理指南](inference/README.md) · [可运行示例](examples/README.md)
