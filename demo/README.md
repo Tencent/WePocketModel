@@ -8,7 +8,7 @@ Built something with WePocketModel? Share a small, runnable demo that shows how 
 
 1. **Fork [Tencent/WePocketModel](https://github.com/Tencent/WePocketModel).** Create a branch from `main`, add your demo under `demo/<demo-name>/`, and push it to your fork so reviewers can try it.
 2. **Open an [issue](https://github.com/Tencent/WePocketModel/issues/new) in the upstream repository.** Start its title with `[DEMO]`, e.g. `[DEMO] Search local screenshots with WePM`. Link directly to the completed demo at a specific commit in your fork, and include the information listed below. Please don't open a PR yet.
-3. **Wait for a maintainer to confirm in the issue.** We may ask for changes to the scope or reproduction steps. This confirmation means you can open a PR; it does not guarantee a merge.
+3. **Wait for a maintainer to confirm in the issue.** We may ask for changes to the scope or reproduction steps. Once a maintainer confirms, you can open a PR.
 4. **Open a PR from your fork to upstream `main`.** Link the approved issue in the description (e.g. `Closes #123`), summarize what changed, and report how you tested it. Keep the PR focused on your demo. Demos that fit the project and pass review may be merged into `main`.
 
 ## Demo requirements
