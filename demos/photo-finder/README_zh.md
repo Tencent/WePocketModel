@@ -5,8 +5,12 @@
 本地部署的图像检索 Demo。给定一个图片目录，自动扫描其中所有图像文件，用 WePocketModel 提取图像表征，按 MD5 去重后构建 FAISS 索引。前端左侧展示已入库图片，右侧对话可以用自然语言检索 top-k 相似图片，也可以针对检索结果继续追问。
 
 <div align="center">
-  <img src="docs/screenshot.jpg" alt="PhotoFinder 检索示例" width="800">
-  <p><sub>检索示例：输入「找长颈鹿的图片」，返回带相似度分数的 top-k 结果</sub></p>
+  <img src="docs/screenshot-1.jpg" alt="PhotoFinder 检索示例一" width="720">
+  <p><sub>检索示例：在 val2017 库中查询「哪些图像出现了滑雪的人」，返回带相似度分数的 top-k 结果</sub></p>
+  <img src="docs/screenshot-2.jpg" alt="PhotoFinder 检索示例二" width="720">
+  <p><sub>检索示例：查询「哪些图像中有 stop」，召回交通标志图片</sub></p>
+  <img src="docs/screenshot-3.jpg" alt="PhotoFinder 检索示例三" width="720">
+  <p><sub>检索示例：查询「找 5 张和水果相关的图片」，返回水果图片</sub></p>
 </div>
 
 ## 使用场景与 WePM 能力

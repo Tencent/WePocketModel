@@ -5,8 +5,12 @@
 A locally deployed image retrieval demo. Given an image directory, it scans all image files, extracts image representations with WePocketModel, deduplicates by MD5, and builds a FAISS index. The left panel shows indexed images; the right panel supports natural-language queries to retrieve top-k similar images, as well as follow-up questions about the results.
 
 <div align="center">
-  <img src="docs/screenshot.jpg" alt="PhotoFinder search example" width="800">
-  <p><sub>Search example: query "find giraffe photos" returns top-k results with similarity scores</sub></p>
+  <img src="docs/screenshot-1.jpg" alt="PhotoFinder search example one" width="720">
+  <p><sub>Search example: query "which images show people skiing" in the val2017 library returns top-k results with similarity scores</sub></p>
+  <img src="docs/screenshot-2.jpg" alt="PhotoFinder search example two" width="720">
+  <p><sub>Search example: query "which images contain stop" recalls traffic sign images</sub></p>
+  <img src="docs/screenshot-3.jpg" alt="PhotoFinder search example three" width="720">
+  <p><sub>Search example: query "find 5 fruit-related images" returns fruit photos</sub></p>
 </div>
 
 ## Use Case and WePM Capabilities
