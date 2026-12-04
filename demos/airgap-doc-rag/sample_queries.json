@@ -1,0 +1,92 @@
+[
+  {
+    "id": "zh_product_pricing",
+    "deck": "product_cn",
+    "category": "Product pricing & floor table",
+    "category_zh": "价格配置表：三档售价与特批规则",
+    "query": "星辰办公本 Pro 专业版和旗舰版的官方零售价与经销商拿货底价分别是多少？低于底价需要谁批准？",
+    "expected_pages": [1],
+    "expected_route": "single_page_qa",
+    "expected_facts": ["4,999", "4,200", "6,299", "5,300"]
+  },
+  {
+    "id": "zh_topology_diagram",
+    "deck": "product_cn",
+    "category": "Visual intranet topology QA",
+    "category_zh": "网络拓扑图：主备服务器 IP 与故障接管",
+    "query": "根据企业内网网络拓扑图，服务器能否连外部互联网？员工电脑通过哪个网关 IP 访问主服务器？主服务器故障后多久切换到哪台备用机？",
+    "expected_pages": [2],
+    "expected_route": "single_page_qa",
+    "expected_facts": ["10.10.0.1", "10.88.10.10", "3 分钟", "10.88.20.20"]
+  },
+  {
+    "id": "zh_sales_chart",
+    "deck": "product_cn",
+    "category": "Regional sales bar chart",
+    "category_zh": "区域销量图：大区销量与退货率",
+    "query": "第三季度哪个区域销量最高、卖了多少台？全渠道平均退货率和旗舰版退货率分别是多少？",
+    "expected_pages": [3],
+    "expected_route": "single_page_qa",
+    "expected_facts": ["华东", "4,800", "2.1%", "0.8%"]
+  },
+  {
+    "id": "zh_warranty_stamped",
+    "deck": "product_cn",
+    "category": "Stamped warranty & contract PDF",
+    "category_zh": "盖章条款页：换屏费用与违约金上限",
+    "query": "整机免费保修几年？屏幕人为摔碎免费保修吗、换屏多少钱？经销商初稿的违约金上限为什么被法务驳回？",
+    "expected_pages": [4],
+    "expected_route": "single_page_qa",
+    "expected_facts": ["2 年", "580", "30%", "10%"]
+  },
+  {
+    "id": "zh_abstain",
+    "deck": "product_cn",
+    "category": "CN hallucination guard (abstain)",
+    "category_zh": "越界拒答验证（无依据防瞎编）",
+    "query": "公司食堂下周三的午餐菜单和园区班车发车时间表是什么？",
+    "expected_pages": [],
+    "expected_route": "abstain",
+    "expected_facts": []
+  },
+  {
+    "id": "single_page_kpi",
+    "deck": "benchmark_en",
+    "category": "Single-page chart lookup",
+    "category_zh": "英文柱状图查数",
+    "query": "What was Aurora Edge Systems' Q3 2026 revenue and p95 local inference latency?",
+    "expected_pages": [6],
+    "expected_route": "single_page_qa",
+    "expected_facts": ["$19.2M", "185 ms"]
+  },
+  {
+    "id": "cross_lingual_cn_region",
+    "deck": "benchmark_en",
+    "category": "Cross-lingual CN->EN chart",
+    "category_zh": "中搜英环形图",
+    "query": "亚太地区（APAC）的设备占比和设备数量分别是多少？同比增长率是多少？",
+    "expected_pages": [9],
+    "expected_route": "single_page_qa",
+    "expected_facts": ["46%", "68,310", "+34%"]
+  },
+  {
+    "id": "cross_page_compare",
+    "deck": "benchmark_en",
+    "category": "Cross-page synthesis",
+    "category_zh": "跨页显存与耗电对比",
+    "query": "What are the BF16 resident weight memory footprints and 60-minute battery drain figures for the unified 4B pocket model versus the legacy stack?",
+    "expected_pages": [7, 10],
+    "expected_route": "cross_page_compare",
+    "expected_facts": ["8.2 GB", "24.6 GB", "9%", "21%"]
+  },
+  {
+    "id": "out_of_scope_abstain",
+    "deck": "benchmark_en",
+    "category": "Hallucination guard (abstain)",
+    "category_zh": "越界拒答验证（英文）",
+    "query": "What is the CEO's residential street address and the approved Q1 2027 stock buyback budget?",
+    "expected_pages": [],
+    "expected_route": "abstain",
+    "expected_facts": []
+  }
+]

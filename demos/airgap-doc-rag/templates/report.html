@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AirGapDocRAG Inspection Report — {{ deck_title }}</title>
+  <style>
+    :root {
+      --bg: #F6F7F5;
+      --surface: #FFFFFF;
+      --surface-alt: #EFF3F0;
+      --border: #D9E1DC;
+      --ink: #141A17;
+      --muted: #56635C;
+      --brand: #2E6444;
+      --brand-soft: #E8F2EC;
+      --pass: #1E7A4C;
+      --pass-soft: #E6F4EC;
+      --warn: #B76E12;
+      --warn-soft: #FBF1E3;
+      --fail: #B8323A;
+      --fail-soft: #FBEAEC;
+      --mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, monospace;
+      --sans: Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 28px 24px 64px;
+    }
+
+    header.topbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+      padding-bottom: 18px;
+      border-bottom: 2px solid var(--ink);
+      margin-bottom: 24px;
+    }
+
+    .title-block h1 {
+      margin: 0 0 6px;
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .title-block p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .meta-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      border-radius: 6px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    .pill strong {
+      color: var(--ink);
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+    }
+
+    .summary-bar {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 12px;
+      margin-bottom: 26px;
+    }
+
+    .stat-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+    }
+
+    .stat-label {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .stat-value {
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .stat-sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .query-nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+
+    .query-nav a {
+      text-decoration: none;
+      color: var(--ink);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 12px;
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .query-nav a:hover {
+      border-color: var(--brand);
+      color: var(--brand);
+    }
+
+    section.trace-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 24px;
+      overflow: hidden;
+    }
+
+    .trace-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-alt);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .trace-query {
+      font-size: 17px;
+      font-weight: 650;
+      margin: 0;
+      max-width: 72ch;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      font-family: var(--mono);
+    }
+
+    .badge-pass { background: var(--pass-soft); color: var(--pass); }
+    .badge-warn { background: var(--warn-soft); color: var(--warn); }
+    .badge-fail { background: var(--fail-soft); color: var(--fail); }
+    .badge-brand { background: var(--brand-soft); color: var(--brand); }
+
+    .trace-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+      gap: 0;
+    }
+
+    @media (max-width: 920px) {
+      .trace-grid { grid-template-columns: 1fr; }
+      .trace-right { border-left: none !important; border-top: 1px solid var(--border); }
+    }
+
+    .trace-left, .trace-right {
+      padding: 20px;
+    }
+
+    .trace-right {
+      border-left: 1px solid var(--border);
+      background: #FCFDFC;
+    }
+
+    .section-heading {
+      font-size: 13px;
+      font-weight: 650;
+      color: var(--muted);
+      margin: 0 0 10px;
+    }
+
+    .answer-box {
+      padding: 16px 18px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      font-size: 15px;
+      line-height: 1.65;
+      white-space: pre-wrap;
+      margin-bottom: 18px;
+    }
+
+    .answer-box.abstained {
+      border-color: #E7B8BC;
+      background: var(--fail-soft);
+      color: #6E1C22;
+    }
+
+    .evidence-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 10px;
+    }
+
+    .slide-thumb {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      background: var(--surface);
+      cursor: pointer;
+      transition: border-color 0.15s ease;
+    }
+
+    .slide-thumb:hover { border-color: var(--brand); }
+    .slide-thumb.dropped { opacity: 0.62; }
+
+    .slide-thumb img {
+      display: block;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      object-fit: cover;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .slide-caption {
+      padding: 8px 10px;
+      font-size: 12px;
+    }
+
+    .slide-caption .row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+
+    .slide-caption .title {
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .stage-block {
+      margin-bottom: 18px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .stage-block:last-child {
+      margin-bottom: 0;
+      padding-bottom: 0;
+      border-bottom: none;
+    }
+
+    .bar-row {
+      margin-bottom: 9px;
+    }
+
+    .bar-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12.5px;
+      margin-bottom: 3px;
+    }
+
+    .bar-meta .mono {
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+    }
+
+    .bar-track {
+      height: 8px;
+      border-radius: 4px;
+      background: #E8EEEA;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 4px;
+      background: var(--brand);
+    }
+
+    .bar-fill.drop { background: #A5B3AB; }
+    .bar-fill.fail { background: var(--fail); }
+    .bar-fill.warn { background: var(--warn); }
+
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      font-size: 12.5px;
+    }
+
+    .telemetry-item {
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    .telemetry-item span {
+      display: block;
+      color: var(--muted);
+      font-size: 11.5px;
+    }
+
+    .telemetry-item strong {
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    dialog#lightbox {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      max-width: min(94vw, 1140px);
+      background: var(--surface);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
+    }
+
+    dialog#lightbox::backdrop {
+      background: rgba(20, 26, 23, 0.72);
+    }
+
+    #lightbox-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    #lightbox img {
+      width: 100%;
+      height: auto;
+      display: block;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+
+    button.close-btn {
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--ink);
+      border-radius: 6px;
+      padding: 4px 10px;
+      cursor: pointer;
+      font-size: 12.5px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="topbar">
+      <div class="title-block">
+        <h1>AirGapDocRAG Inspection Report</h1>
+        <p>{{ deck_title }} — Single-resident WePocketModel multimodal retrieval, JEV decision gating, and grounded QA</p>
+      </div>
+      <div class="meta-strip">
+        <span class="pill">Model <strong>{{ runtime.model_spec }}</strong></span>
+        <span class="pill">Backend <strong>{{ runtime.backend }} / {{ runtime.device }}</strong></span>
+        <span class="pill">Precision <strong>{{ runtime.precision }}</strong></span>
+      </div>
+    </header>
+
+    <div class="summary-bar">
+      <div class="stat-box">
+        <div class="stat-label">Resident model load (1x)</div>
+        <div class="stat-value">{{ "%.2f"|format(runtime.load_seconds) }}s</div>
+        <div class="stat-sub">Shared across embed, decide &amp; generate</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Indexed visual pages</div>
+        <div class="stat-value">{{ index_stats.total_pages }}</div>
+        <div class="stat-sub">Dim {{ index_stats.embedding_dim }} · {{ index_stats.index_seconds }}s ({{ index_stats.cache_hits }} cached)</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Queries evaluated</div>
+        <div class="stat-value">{{ traces|length }}</div>
+        <div class="stat-sub">Abstained: {{ traces|selectattr("abstained")|list|length }}</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Avg query latency</div>
+        {% set avg_lat = (traces|map(attribute="timings.total_s")|sum / (traces|length or 1)) %}
+        <div class="stat-value">{{ "%.2f"|format(avg_lat) }}s</div>
+        <div class="stat-sub">Zero cloud calls · 100% local</div>
+      </div>
+    </div>
+
+    {% if traces|length > 1 %}
+    <nav class="query-nav" aria-label="Queries">
+      {% for t in traces %}
+      <a href="#q-{{ loop.index }}">Query {{ loop.index }}: {{ t.meta.category or t.final_route }}</a>
+      {% endfor %}
+    </nav>
+    {% endif %}
+
+    {% for t in traces %}
+    <section class="trace-panel" id="q-{{ loop.index }}">
+      <div class="trace-header">
+        <h2 class="trace-query">{{ t.query }}</h2>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          {% if t.abstained %}
+          <span class="badge badge-fail">route: abstain</span>
+          {% elif t.final_route == "cross_page_compare" %}
+          <span class="badge badge-brand">route: cross_page_compare</span>
+          {% else %}
+          <span class="badge badge-pass">route: single_page_qa</span>
+          {% endif %}
+          <span class="badge {% if t.sufficiency_level >= 2 %}badge-pass{% elif t.sufficiency_level == 1 %}badge-warn{% else %}badge-fail{% endif %}">
+            sufficiency: L{{ t.sufficiency_level }} {{ t.sufficiency_label }} ({{ t.sufficiency_expected }}/3.0)
+          </span>
+        </div>
+      </div>
+
+      <div class="trace-grid">
+        <div class="trace-left">
+          <div class="section-heading">Stage 3 · Grounded visual answer</div>
+          <div class="answer-box {% if t.abstained %}abstained{% endif %}">{{ t.answer }}</div>
+
+          <div class="section-heading">Retrieved candidate pages (click any slide to inspect full resolution)</div>
+          <div class="evidence-strip">
+            {% for c in t.candidates %}
+            <div class="slide-thumb {% if not c.gate_kept %}dropped{% endif %}"
+                 onclick="openLightbox({{ c.page }})">
+              <img data-page="{{ c.page }}" alt="Page {{ c.page }}: {{ c.title }}" />
+              <div class="slide-caption">
+                <div class="row">
+                  <strong style="font-family:var(--mono);">Page {{ c.page }}</strong>
+                  {% if c.gate_kept %}
+                  <span class="badge badge-pass">KEEP {{ "%.0f"|format(c.gate_prob * 100) }}%</span>
+                  {% else %}
+                  <span class="badge badge-fail">DROP {{ "%.0f"|format(c.gate_prob * 100) }}%</span>
+                  {% endif %}
+                </div>
+                <div class="title">{{ c.title }}</div>
+                <div style="font-family:var(--mono); color:var(--muted); margin-top:4px; font-size:11.5px;">
+                  sim={{ "%.3f"|format(c.cosine_score) }} · noul={{ "%.3f"|format(c.gate_prob) }}
+                </div>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+
+        <div class="trace-right">
+          <div class="stage-block">
+            <div class="section-heading">Stage 1 &amp; 2a · Embed cosine &amp; noul evidence gate (threshold {{ "%.2f"|format(t.gate_threshold) }})</div>
+            {% for c in t.candidates %}
+            <div class="bar-row">
+              <div class="bar-meta">
+                <span>Page {{ c.page }} · {{ c.title[:28] }}{% if c.title|length > 28 %}…{% endif %}</span>
+                <span class="mono">noul {{ "%.1f"|format(c.gate_prob * 100) }}% (sim {{ "%.2f"|format(c.cosine_score) }})</span>
+              </div>
+              <div class="bar-track">
+                <div class="bar-fill {% if not c.gate_kept %}drop{% endif %}" style="width: {{ "%.1f"|format(c.gate_prob * 100) }}%;"></div>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+
+          <div class="stage-block">
+            <div class="section-heading">Stage 2b · Structured action router (WePM choice)</div>
+            {% for k, prob in t.router_probs.items() %}
+            <div class="bar-row">
+              <div class="bar-meta">
+                <span>{{ k }}</span>
+                <span class="mono">{{ "%.1f"|format(prob * 100) }}%</span>
+              </div>
+              <div class="bar-track">
+                <div class="bar-fill {% if k == 'abstain' and prob >= 0.4 %}fail{% elif k != t.router_raw_choice %}drop{% endif %}" style="width: {{ "%.1f"|format(prob * 100) }}%;"></div>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+
+          <div class="stage-block">
+            <div class="section-heading">Stage 2c · Evidence sufficiency rubric (WePM score)</div>
+            {% set labels = ["L0 Unrelated", "L1 Weak", "L2 Sufficient", "L3 Exact match"] %}
+            {% for lvl, prob in t.sufficiency_probs.items() %}
+            <div class="bar-row">
+              <div class="bar-meta">
+                <span>{{ labels[lvl|int] if (lvl|int) < 4 else ("L" ~ lvl) }}</span>
+                <span class="mono">{{ "%.1f"|format(prob * 100) }}%</span>
+              </div>
+              <div class="bar-track">
+                <div class="bar-fill {% if lvl == '0' and prob >= 0.4 %}fail{% elif lvl|int != t.sufficiency_level %}drop{% endif %}" style="width: {{ "%.1f"|format(prob * 100) }}%;"></div>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+
+          <div class="stage-block">
+            <div class="section-heading">MGVB visual compression &amp; stage timings</div>
+            <div class="telemetry-grid">
+              <div class="telemetry-item">
+                <span>MGVB visual tokens</span>
+                <strong>{{ t.mgvb_stats.native_visual_tokens }} &rarr; {{ t.mgvb_stats.compact_visual_tokens }} (-{{ t.mgvb_stats.reduction_pct }}%)</strong>
+              </div>
+              <div class="telemetry-item">
+                <span>Total query time</span>
+                <strong>{{ t.timings.total_s }}s</strong>
+              </div>
+              <div class="telemetry-item">
+                <span>Embed + Decision</span>
+                <strong>{{ "%.3f"|format(t.timings.embed_query_s + t.timings.decide_gate_s + t.timings.decide_route_s + t.timings.decide_score_s) }}s</strong>
+              </div>
+              <div class="telemetry-item">
+                <span>Generation</span>
+                <strong>{{ t.timings.generate_s }}s {% if t.abstained %}(skipped){% endif %}</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    {% endfor %}
+  </div>
+
+  <dialog id="lightbox" onclick="if (event.target === this) this.close();">
+    <div id="lightbox-head">
+      <span id="lightbox-title">Slide Preview</span>
+      <button class="close-btn" onclick="document.getElementById('lightbox').close()">Close</button>
+    </div>
+    <img id="lightbox-img" alt="Full resolution slide preview" />
+  </dialog>
+
+  <script>
+    const PAGE_IMAGES = {{ page_images|tojson }};
+    const PAGE_TITLES = {{ pages|map(attribute="title")|list|tojson }};
+    const PAGE_NUMS = {{ pages|map(attribute="page")|list|tojson }};
+    const TITLE_BY_PAGE = {};
+    PAGE_NUMS.forEach((n, i) => { TITLE_BY_PAGE[String(n)] = `Page ${n} — ${PAGE_TITLES[i]}`; });
+    document.querySelectorAll("img[data-page]").forEach(img => {
+      const src = PAGE_IMAGES[img.getAttribute("data-page")];
+      if (src) img.src = src;
+    });
+    function openLightbox(pageNum) {
+      const key = String(pageNum);
+      document.getElementById("lightbox-title").textContent = TITLE_BY_PAGE[key] || `Page ${key}`;
+      document.getElementById("lightbox-img").src = PAGE_IMAGES[key] || "";
+      document.getElementById("lightbox").showModal();
+    }
+  </script>
+</body>
+</html>

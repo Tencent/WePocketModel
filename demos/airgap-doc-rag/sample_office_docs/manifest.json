@@ -1,0 +1,52 @@
+{
+  "files": [
+    {
+      "file": "sample_pricing_v2_promo.pptx",
+      "format": "PPTX",
+      "pages": 2,
+      "can_import": true,
+      "download_name_zh": "星辰办公本Pro_双十一调价通知_V2版.pptx",
+      "download_name_en": "StarBook_Pro_Double11_Pricing_V2.pptx",
+      "title_zh": "双十一促销调价单 V2（2页 PPTX · 可与第1页对比价格变化）",
+      "title_en": "Double-11 Promo Pricing V2 (2-slide PPTX · diff against Page 1)",
+      "desc_zh": "专业版直降 300 元至 4,699 元、底价门槛降至 30 台，适合测试导入拆页与双页对比。",
+      "desc_en": "Pro edition cut to 4,699 CNY and floor threshold lowered to 30 units."
+    },
+    {
+      "file": "sample_travel_reimbursement.pdf",
+      "format": "PDF",
+      "pages": 2,
+      "can_import": true,
+      "download_name_zh": "公司员工差旅住宿与报销标准_2026版.pdf",
+      "download_name_en": "Employee_Travel_Reimbursement_Policy_2026.pdf",
+      "title_zh": "员工差旅住宿与报销标准（2页 PDF · 一线 650/晚 · 餐补 120/天）",
+      "title_en": "Employee Travel & Hotel Reimbursement Policy (2-page PDF)",
+      "desc_zh": "含北上广深 650 元/晚住宿上限、高铁一等座条件及 15 天报销时限，导入后可随手提问。",
+      "desc_en": "Hotel caps by city tier, rail seating rules, and 15-day submission deadline."
+    },
+    {
+      "file": "crop_network_topology.png",
+      "format": "PNG",
+      "pages": 1,
+      "can_import": false,
+      "download_name_zh": "局部截图_内网主备服务器拓扑片段.png",
+      "download_name_en": "Cropped_Screenshot_Intranet_Topology.png",
+      "title_zh": "局部截图：内网拓扑图右半区片段（用于 Tab 2 反查原件第 2 页）",
+      "title_en": "Cropped fragment: Intranet topology core (for Tab 2 provenance lookup)",
+      "desc_zh": "裁掉标题与页码的局部架构截图，拖入第 2 个标签页可测试 0.15s 反查原件页码。",
+      "desc_en": "Cropped diagram fragment without headers for reverse-screenshot lookup."
+    },
+    {
+      "file": "crop_product_pricing.png",
+      "format": "PNG",
+      "pages": 1,
+      "can_import": false,
+      "download_name_zh": "局部截图_办公本三档价格表片段.png",
+      "download_name_en": "Cropped_Screenshot_Product_Pricing_Table.png",
+      "title_zh": "局部截图：三档配置与价格表片段（用于 Tab 2 反查原件第 1 页）",
+      "title_en": "Cropped fragment: Product pricing table (for Tab 2 provenance lookup)",
+      "desc_zh": "仅截取中间价格表格区域，测试局部表格截图反查所属 PPT 文件与页码。",
+      "desc_en": "Cropped table body for testing screenshot-to-deck provenance."
+    }
+  ]
+}
