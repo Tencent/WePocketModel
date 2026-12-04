@@ -1,4 +1,4 @@
-# PhotoFinder：本地图像检索 Demo
+# PhotoFinder：本地图像检索 Demo [English](README.md)
 
 本地部署的图像检索 Demo。给定一个图片目录，自动扫描其中所有图像文件，用 WePocketModel 提取图像表征，按 MD5 去重后构建 FAISS 索引。前端左侧展示已入库图片，右侧对话可以用自然语言检索 top-k 相似图片，也可以针对检索结果继续追问。
 
