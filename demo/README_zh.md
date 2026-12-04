@@ -8,7 +8,7 @@
 
 1. **Fork [Tencent/WePocketModel](https://github.com/Tencent/WePocketModel)。** 从 `main` 创建分支，把完成的 Demo 放在 `demo/<demo-name>/`，并推送到自己的 fork。
 2. **到上游仓库[提交 Issue](https://github.com/Tencent/WePocketModel/issues/new)。** 标题以 `[DEMO]` 开头，例如 `[DEMO] 使用 WePM 检索本地截图`。附上 fork 中对应提交下的 Demo 链接，并按下方要求提供信息。此时先不要提 PR。
-3. **等待维护者在 Issue 中确认。** 维护者可能会请你调整范围或补充复现信息。确认后可以提 PR，但不代表一定合并。
+3. **等待维护者在 Issue 中确认。** 维护者可能会请你调整范围或补充复现信息。收到确认后，即可提交 PR。
 4. **从 fork 向上游 `main` 提 PR。** 在描述中关联获确认的 Issue（如 `Closes #123`），说明改动和测试方式。请只提交与 Demo 相关的改动；符合项目范围并通过审查后，可合并到主分支。
 
 ## Demo 规范
