@@ -1,0 +1,5 @@
+# Model outputs and local environments are not contribution assets.
+output/
+.venv/
+__pycache__/
+*.py[cod]
