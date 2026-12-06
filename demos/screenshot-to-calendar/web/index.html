@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Screenshot2Calendar · WePM</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <header class="masthead">
+      <div class="brand">
+        <span class="calendar-mark" aria-hidden="true">▦</span
+        ><span
+          >WePM <span class="brand-divider">/</span> Screenshot2Calendar</span
+        >
+      </div>
+      <span class="local-badge">本地运行</span>
+    </header>
+    <main>
+      <div class="intro">
+        <p class="eyebrow">截图 → 核对 → 日历</p>
+        <h1>把通知里的时间，<br />放进你的日历。</h1>
+        <p class="intro-copy">
+          上传活动海报或通知截图，核对识别结果，再导出你实际参加的日程。
+        </p>
+      </div>
+      <div class="workspace">
+        <section class="source-panel" aria-labelledby="source-title">
+          <div class="panel-heading">
+            <h2 id="source-title">原始图片</h2>
+            <span>PNG / JPEG / WebP · ≤ 8 MiB</span>
+          </div>
+          <label class="file-button" for="image"
+            >选择截图<input
+              id="image"
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+          /></label>
+          <div class="samples">
+            <span>先试试示例</span
+            ><button type="button" data-sample="lecture">讲座通知</button
+            ><button type="button" data-sample="window">活动区间</button
+            ><button type="button" data-sample="incomplete">信息不全</button>
+          </div>
+          <div class="image-stage" id="image-stage">
+            <div id="placeholder">
+              <span class="paper-mark" aria-hidden="true">▤</span>
+              <p>你的截图会显示在这里</p>
+              <small>核对时可点击图片放大</small>
+            </div>
+            <button type="button" id="zoom" hidden aria-label="放大原始图片">
+              <img id="preview" alt="选中的活动截图" />
+            </button>
+          </div>
+          <div class="source-footer">
+            <span id="file-name">尚未选择图片</span
+            ><button id="extract" type="button" disabled>识别截图</button>
+          </div>
+          <p id="status" role="status" aria-live="polite">
+            选择图片后开始识别。图片不会保存到服务器磁盘。
+          </p>
+        </section>
+        <section class="draft-panel" aria-labelledby="draft-title">
+          <div class="panel-heading">
+            <h2 id="draft-title">日程草稿</h2>
+            <span class="draft-badge">等待核对</span>
+          </div>
+          <div id="warnings" role="status">
+            <p class="empty-note">
+              识别后将在这里提示缺失信息。请始终对照原图检查。
+            </p>
+          </div>
+          <details id="evidence">
+            <summary>查看图片里的时间与识别原文</summary>
+            <dl>
+              <dt>活动开始原文</dt>
+              <dd id="source-start">—</dd>
+              <dt>活动结束原文</dt>
+              <dd id="source-end">—</dd>
+              <dt>活动时间原文</dt>
+              <dd id="source-period">—</dd>
+              <dt>报名时间原文</dt>
+              <dd id="registration">—</dd>
+            </dl>
+            <pre id="raw-text">尚无识别结果</pre>
+          </details>
+          <form id="event-form">
+            <fieldset id="fields" disabled>
+              <label
+                >活动名称 <span class="required">必填</span
+                ><input
+                  id="title"
+                  name="title"
+                  required
+                  maxlength="300"
+                  autocomplete="off"
+              /></label>
+              <label
+                >地点<input
+                  id="location"
+                  name="location"
+                  maxlength="1000"
+                  placeholder="可补充具体地址或房间"
+              /></label>
+              <div class="time-block">
+                <p class="field-intro">
+                  实际参加时间 <span>请确认你准备参加的具体时段</span>
+                </p>
+                <div class="time-grid">
+                  <label
+                    >开始<input
+                      id="start"
+                      name="start"
+                      type="datetime-local"
+                      step="1"
+                      required /></label
+                  ><label
+                    >结束<input
+                      id="end"
+                      name="end"
+                      type="datetime-local"
+                      step="1"
+                      required
+                  /></label>
+                </div>
+              </div>
+              <label
+                >UTC 时区偏移<input
+                  id="utc-offset"
+                  name="utc_offset"
+                  value="+08:00"
+                  required
+                  pattern="[+-][0-9]{2}:[0-9]{2}"
+                  maxlength="6"
+                  aria-describedby="timezone-help"
+              /></label>
+              <p id="timezone-help" class="field-help">
+                中国标准时间为 +08:00。请填写活动当天的偏移，夏令时需自行调整。
+              </p>
+              <label
+                >备注<textarea
+                  id="notes"
+                  name="notes"
+                  rows="2"
+                  maxlength="6000"
+                  placeholder="可补充参与方式、报名要求等"
+                ></textarea>
+              </label>
+              <label class="confirmation"
+                ><input id="confirmed" type="checkbox" /><span
+                  >我已核对原图，并确认实际参加时间与时区。</span
+                ></label
+              >
+              <div class="exports">
+                <button type="submit" id="export-ics" disabled>
+                  下载日历 .ics</button
+                ><button
+                  type="button"
+                  id="export-json"
+                  class="secondary"
+                  disabled
+                >
+                  导出 JSON
+                </button>
+              </div>
+            </fieldset>
+          </form>
+          <p id="export-status" role="status" aria-live="polite"></p>
+          <p class="privacy-note">
+            下载后可自行导入日历。JSON 可供其他应用读取。
+          </p>
+        </section>
+      </div>
+      <footer>
+        由 WePocketModel 本地识别 · 模型可能漏读或误读文字，请在导出前核对。
+      </footer>
+    </main>
+    <dialog id="image-dialog">
+      <button id="close-dialog" type="button" autofocus>关闭预览</button
+      ><img id="large-preview" alt="放大的原始活动截图" />
+    </dialog>
+  </body>
+</html>

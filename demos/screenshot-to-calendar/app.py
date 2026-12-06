@@ -1,0 +1,262 @@
+"""Local screenshot-to-calendar demo. Run from any directory with --model PATH."""
+
+import argparse
+import io
+import json
+import logging
+import socket
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from PIL import Image, UnidentifiedImageError
+from calendar_export import confirmed_event, export_ics
+from extraction import parse_extraction
+
+HERE = Path(__file__).resolve().parent
+MAX_IMAGE_BYTES = 8 * 1024 * 1024
+MAX_PIXELS = 30_000_000
+PROMPT = (
+    "请准确读取截图中的活动名称、开始时间、结束时间、活动地点和报名时间。"
+    "逐项照抄原文，保留日期和时分秒，不要猜测、改写或补充图中没有的信息。"
+    "某项没有提供就写未提供。"
+)
+FORMATS = {"image/png": "PNG", "image/jpeg": "JPEG", "image/webp": "WEBP"}
+
+
+class DemoHandler(BaseHTTPRequestHandler):
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(15)
+
+    def log_message(self, *args):
+        pass
+
+    def respond(
+        self,
+        status,
+        data,
+        content_type="application/json; charset=utf-8",
+        filename=None,
+    ):
+        if not isinstance(data, bytes):
+            data = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header(
+                "Content-Security-Policy",
+                "default-src 'self'; img-src 'self' blob:; style-src 'self'; script-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+            )
+            if filename:
+                self.send_header(
+                    "Content-Disposition", f'attachment; filename="{filename}"'
+                )
+            self.end_headers()
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError, socket.timeout):
+            pass
+
+    def allowed(self, post=False):
+        host = self.headers.get("Host", "")
+        hosts = {
+            f"127.0.0.1:{self.server.server_port}",
+            f"localhost:{self.server.server_port}",
+        }
+        origin = self.headers.get("Origin")
+        if host not in hosts or (origin and origin != "http://" + host):
+            self.respond(403, {"error": "请从本机页面访问此 Demo。"})
+            return False
+        if post and self.headers.get("X-Demo-Request") != "1":
+            self.respond(403, {"error": "请通过 Demo 网页提交请求。"})
+            return False
+        return True
+
+    def do_GET(self):
+        if not self.allowed():
+            return
+        path = urlsplit(self.path).path
+        if path == "/health":
+            self.respond(
+                200, {"ready": True, "busy": self.server.inference_lock.locked()}
+            )
+        elif path in self.server.static:
+            file, content_type = self.server.static[path]
+            self.respond(200, file.read_bytes(), content_type)
+        else:
+            self.respond(404, {"error": "页面不存在。"})
+
+    def read_body(self, limit):
+        if self.headers.get("Transfer-Encoding"):
+            raise ValueError("不支持分块上传。")
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+        except ValueError as exc:
+            raise ValueError("请求长度无效。") from exc
+        if size > limit:
+            self.respond(
+                413, {"error": "文件过大，请使用不超过 8 MiB 的图片或缩短导出文字。"}
+            )
+            return None
+        if size <= 0:
+            raise ValueError("请上传图片或填写导出信息。")
+        data = self.rfile.read(size)
+        if len(data) != size:
+            raise ValueError("上传不完整，请重试。")
+        return data
+
+    def do_POST(self):
+        if not self.allowed(post=True):
+            return
+        try:
+            if self.path == "/extract":
+                self.extract()
+            elif self.path == "/export":
+                self.export()
+            else:
+                self.respond(404, {"error": "接口不存在。"})
+        except (
+            ValueError,
+            OSError,
+            UnidentifiedImageError,
+            Image.DecompressionBombError,
+            socket.timeout,
+        ):
+            self.respond(400, {"error": "请求无效，请检查图片格式、大小或导出字段。"})
+        except Exception:
+            logging.exception("Demo request failed")
+            self.respond(503, {"error": "处理失败，请查看终端信息后重试。"})
+
+    def extract(self):
+        mime = self.headers.get_content_type()
+        if mime not in FORMATS:
+            raise ValueError("不支持的图片格式")
+        data = self.read_body(MAX_IMAGE_BYTES)
+        if data is None:
+            return
+        with Image.open(io.BytesIO(data)) as image:
+            if image.format != FORMATS[mime] or image.width * image.height > MAX_PIXELS:
+                raise ValueError("图片格式不匹配或尺寸过大")
+            image.load()
+        if not self.server.inference_lock.acquire(blocking=False):
+            self.respond(503, {"error": "模型正在识别另一张图片，请稍后重试。"})
+            return
+        try:
+            result = self.server.extractor(data)
+            text = result["text"]
+            if not isinstance(text, str) or len(text) > 16000:
+                raise ValueError("invalid model response")
+            draft = parse_extraction(text)
+            draft["seconds"] = result.get("seconds")
+            if result.get("finish_reason") == "length":
+                draft["warnings"].insert(
+                    0, "模型输出达到长度上限，可能不完整，请核对原图。"
+                )
+            self.respond(200, draft)
+        except Exception:
+            logging.exception("WePM inference failed")
+            self.respond(
+                503, {"error": "图片识别失败，请查看终端信息或换一张清晰图片后重试。"}
+            )
+        finally:
+            self.server.inference_lock.release()
+
+    def export(self):
+        if self.headers.get_content_type() != "application/json":
+            raise ValueError("expected JSON")
+        data = self.read_body(32000)
+        if data is None:
+            return
+        try:
+            payload = json.loads(data)
+            if not isinstance(payload, dict) or payload.get("format") not in {
+                "json",
+                "ics",
+            }:
+                raise ValueError("请选择 JSON 或日历文件")
+            event = confirmed_event(payload.get("event"))
+        except (ValueError, TypeError) as exc:
+            self.respond(400, {"error": str(exc)})
+            return
+        if payload["format"] == "ics":
+            self.respond(
+                200, export_ics(event), "text/calendar; charset=utf-8", "event.ics"
+            )
+        else:
+            self.respond(
+                200,
+                json.dumps(event, ensure_ascii=False, indent=2).encode("utf-8"),
+                "application/json; charset=utf-8",
+                "event.json",
+            )
+
+
+def create_server(extractor, port=0):
+    server = ThreadingHTTPServer(("127.0.0.1", port), DemoHandler)
+    server.extractor = extractor
+    server.inference_lock = threading.Lock()
+    server.static = {
+        "/": (HERE / "web/index.html", "text/html; charset=utf-8"),
+        "/app.js": (HERE / "web/app.js", "text/javascript; charset=utf-8"),
+        "/style.css": (HERE / "web/style.css", "text/css; charset=utf-8"),
+    }
+    for file in (HERE / "samples").glob("*.png"):
+        server.static["/samples/" + file.name] = (file, "image/png")
+    return server
+
+
+def load_extractor(model_path, device, threads):
+    sys.path.insert(0, str(HERE.parents[1] / "inference"))
+    import torch
+    from runtime import UniModelTransformers
+
+    torch.set_num_threads(threads)
+    torch.set_num_interop_threads(1)
+    model = UniModelTransformers(model_path, device=device)
+
+    def extract(data):
+        result = model.generate(
+            [{"type": "image", "bytes": data}, {"type": "text", "text": PROMPT}], 384
+        )
+        return {key: result.get(key) for key in ("text", "seconds", "finish_reason")}
+
+    return extract
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--model", type=Path, required=True, help="Complete local WePM model directory"
+    )
+    parser.add_argument("--device", choices=["cpu", "cuda:0"], default="cpu")
+    parser.add_argument("--threads", type=int, default=8)
+    parser.add_argument("--port", type=int, default=8094)
+    args = parser.parse_args()
+    if not args.model.is_dir() or args.threads < 1 or not 0 < args.port < 65536:
+        parser.error(
+            "Provide a complete model directory, positive thread count and valid port"
+        )
+    # Reserve the port before the expensive load, but serve only after the model is ready.
+    server = create_server(None, args.port)
+    try:
+        print("Loading local WePM model...", flush=True)
+        server.extractor = load_extractor(
+            args.model.resolve(), args.device, args.threads
+        )
+        print(
+            f"Ready: http://127.0.0.1:{server.server_port} (Ctrl+C to stop)", flush=True
+        )
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nStopped.", flush=True)
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()
