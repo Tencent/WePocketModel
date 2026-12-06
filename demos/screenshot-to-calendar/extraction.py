@@ -75,13 +75,27 @@ def parse_extraction(text):
     source = {key: "" for key in ALIASES}
     seen = {key: set() for key in ALIASES}
     warnings = []
-    for line in text.splitlines():
+    # Some OCR generations put labelled fields on one line. Split only before
+    # an explicit known label, preserving semicolons inside ordinary values.
+    labels = "|".join(re.escape(alias) for alias in sorted(KEYS, key=len, reverse=True))
+    lines = re.sub(
+        rf"[;；]\s*(?=(?:\*\*)?(?:{labels})(?:\*\*)?\s*[:：])",
+        "\n",
+        text,
+        flags=re.IGNORECASE,
+    )
+    pending = None
+    for line in lines.splitlines():
         line = re.sub(r"^\s*(?:[-*•]|\d+[.)、])\s*", "", line).replace("**", "").strip()
         pair = re.split(r"[:：]", line, maxsplit=1)
-        if len(pair) != 2:
+        key = KEYS.get(pair[0].strip().lower()) if len(pair) == 2 else None
+        if key:
+            value = pair[1].strip()
+            pending = key if not value else None
+        elif pending and line:
+            key, value, pending = pending, line, None
+        else:
             continue
-        key = KEYS.get(pair[0].strip().lower())
-        value = pair[1].strip()
         if key and value.lower() not in MISSING:
             seen[key].add(value)
     for key, values in seen.items():

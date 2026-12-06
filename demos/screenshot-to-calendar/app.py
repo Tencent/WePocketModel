@@ -19,9 +19,8 @@ HERE = Path(__file__).resolve().parent
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
 MAX_PIXELS = 30_000_000
 PROMPT = (
-    "请准确读取截图中的活动名称、开始时间、结束时间、活动地点和报名时间。"
-    "逐项照抄原文，保留日期和时分秒，不要猜测、改写或补充图中没有的信息。"
-    "某项没有提供就写未提供。"
+    "请读取图片，按以下五行格式输出。缺失内容写未提供，不要猜测日期。\n"
+    "活动名称：\n开始时间：\n结束时间：\n活动地点：\n报名时间："
 )
 FORMATS = {"image/png": "PNG", "image/jpeg": "JPEG", "image/webp": "WEBP"}
 

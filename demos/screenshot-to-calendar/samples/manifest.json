@@ -38,7 +38,11 @@
         "end": "",
         "registration": "2027-01-20 09:00:00 至 2027-01-28 18:00:00"
       },
-      "file": "window.png"
+      "file": "window.png",
+      "expected_source": {
+        "start": "2027-02-01 00:00:00",
+        "end": "2027-02-10 00:00:00"
+      }
     },
     {
       "id": "incomplete",

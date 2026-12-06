@@ -32,11 +32,18 @@ def main():
         comparisons = {
             key: actual.get(key) == value for key, value in sample["expected"].items()
         }
+        comparisons.update(
+            {
+                "source." + key: actual.get("source", {}).get(key) == value
+                for key, value in sample.get("expected_source", {}).items()
+            }
+        )
         results.append(
             {
                 "sample": sample["id"],
                 "seconds": round(time.monotonic() - start, 3),
                 "expected": sample["expected"],
+                "expected_source": sample.get("expected_source", {}),
                 "field_matches": comparisons,
                 "actual": actual,
             }

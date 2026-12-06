@@ -3,6 +3,36 @@ from extraction import parse_extraction
 
 
 class DraftTests(unittest.TestCase):
+    def test_values_on_following_lines_and_missing_fields(self):
+        draft = parse_extraction(
+            "活动名称：\n周末摄影交流\n开始时间：\n未提供\n结束时间：\n未提供\n活动地点：\n示例公园南门\n报名时间：\n未提供"
+        )
+        self.assertEqual(draft["title"], "周末摄影交流")
+        self.assertEqual(draft["location"], "示例公园南门")
+        self.assertEqual(
+            (draft["start"], draft["end"], draft["registration"]), ("", "", "")
+        )
+
+    def test_empty_label_does_not_swallow_next_label(self):
+        draft = parse_extraction(
+            "活动名称：\n开始时间：2027-01-09 14:00\n结束时间：2027-01-09 16:00"
+        )
+        self.assertEqual(draft["title"], "")
+        self.assertEqual(draft["start"], "2027-01-09T14:00:00")
+
+    def test_semicolon_separated_fields_preserve_values(self):
+        text = "活动名称：开源交流；开始时间：2027-01-09 14:00；结束时间：2027-01-09 16:00；活动地点：一楼;报名截止：2027-01-08 18:00"
+        draft = parse_extraction(text)
+        self.assertEqual(draft["title"], "开源交流")
+        self.assertEqual(draft["location"], "一楼")
+        self.assertEqual(draft["start"], "2027-01-09T14:00:00")
+        self.assertEqual(draft["registration"], "2027-01-08 18:00")
+        self.assertEqual(draft["raw_text"], text)
+
+    def test_semicolon_inside_unlabelled_title_is_preserved(self):
+        draft = parse_extraction("活动名称：交流;讨论\n活动地点：一楼")
+        self.assertEqual(draft["title"], "交流;讨论")
+
     def test_precise_slot_and_registration_stay_separate(self):
         d = parse_extraction(
             "活动名称：开源讲座\n开始时间：2027-01-09 14:00\n结束时间：2027-01-09 16:00\n活动地点：交流中心101室\n报名截止：2027-01-08 18:00"

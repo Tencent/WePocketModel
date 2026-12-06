@@ -24,6 +24,10 @@ python -m pip install -r demos/screenshot-to-calendar/requirements.txt
 
 hf download tencent/WePocketModel1.0-2B --revision 68d8975772f76ea053ce9f696e47b185d51936b4 --local-dir checkpoints/WePocketModel1.0-2B
 
+# Sequential weight loading was used in the verified run (Bash):
+export HF_DEACTIVATE_ASYNC_LOAD=1
+# Windows PowerShell instead:
+# $env:HF_DEACTIVATE_ASYNC_LOAD = '1'
 python demos/screenshot-to-calendar/app.py --model checkpoints/WePocketModel1.0-2B --device cpu --threads 8
 ```
 
@@ -61,9 +65,19 @@ python demos/screenshot-to-calendar/samples/generate_samples.py --font /path/to/
 
 ## Verification
 
-Local implementation checks on 2026-12-06 used Windows 11, Intel Core i7-14650HX, 32 GB RAM, Python 3.12.4 and Pillow 12.3.0. All 20 demo unit/HTTP tests and the existing 4 inference contract tests passed. Chromium desktop and 390-pixel mobile checks covered retry, confirmation invalidation, source windows and downloads using a deterministic injected OCR function. The downloaded calendar was separately parsed with icalendar 7.3.2. That parser is a validation-only tool, not a demo dependency.
+Local implementation checks on 2026-12-06 used Windows 11, Intel Core i7-14650HX, 32 GB RAM, Python 3.12.4 and Pillow 12.3.0. All 24 demo unit/HTTP tests and the existing 4 inference contract tests passed. Chromium desktop and 390-pixel mobile checks covered retry, confirmation invalidation, source windows and downloads using a deterministic injected OCR function. The downloaded calendar was separately parsed with icalendar 7.3.2. That parser is a validation-only tool, not a demo dependency.
 
-**Real-model sample verification is pending.** Loading the pinned 2B checkpoint with PyTorch 2.10.0 CPU and Transformers 5.3.0 failed with a native Windows access violation during weight conversion. One monitored attempt nearly exhausted available system commit memory. The exact cause is not established; reducing loading concurrency also failed. No results or timing for the three bundled samples are claimed. The real-model smoke command below is provided to repeat the check once startup succeeds.
+The pinned 2B checkpoint was also verified through the actual HTTP server with PyTorch 2.10.0 CPU, Transformers 5.3.0, eight CPU threads and HF_DEACTIVATE_ASYNC_LOAD=1. All five expected draft fields matched on each of the three samples. The window sample's original start/end dates also matched, independently of the empty participation fields.
+
+- lecture.png: 28.4 seconds; correct title, location, actual slot and separate registration deadline.
+- window.png: 32.8 seconds; correct original activity/registration windows, participation fields left blank.
+- incomplete.png: 20.6 seconds; correct title/location, no invented year or participation slot.
+
+Times are HTTP request wall times with the model already loaded. These three synthetic inputs are a small reproducibility check, not a general OCR accuracy or latency benchmark. A free-form extraction prompt omitted fields on these same images; the shipped prompt specifies the five labelled fields. Parsing accepts values on the following line and semicolon-separated labels while keeping raw model text visible.
+
+An additional local activity screenshot was checked through Chromium and the real resident model, without mocked OCR or API responses. Its source windows were retained, actual participation was left blank, and a manually entered test slot was exported and independently parsed. This private input and its generated artifacts are not redistributed; the bundled fictional notices provide the reproducible examples.
+
+Startup initially failed with a native Windows access violation during weight conversion on a busier system; one attempt nearly exhausted available commit memory. It succeeded after memory was freed, using sequential loading, with about 14.4 GiB physical memory available before startup. This is an observed environment, not a minimum-memory guarantee. Keep substantial memory available and see terminal diagnostics if loading fails.
 
 Run lightweight tests without downloading/loading a model:
 
@@ -80,7 +94,7 @@ For an explicit real-model check, start the normal server first, then run from t
 python demos/screenshot-to-calendar/tests/real_model_smoke.py --output results/screenshot-calendar-check.json
 ```
 
-The check sends all three samples through the real HTTP endpoint, records raw model text, parsed fields, exact expected-field comparisons and timings. It exits nonzero on a mismatch. Review the saved evidence rather than interpreting a parser test as OCR accuracy. Generated evidence belongs outside this demo directory and is not included in the contribution.
+The check sends all three samples through the real HTTP endpoint, records raw model text, parsed fields, exact expected-field comparisons and timings. It also checks the window's source dates against expected_source in the manifest, so empty participation fields cannot hide a missing source interval. It exits nonzero on a mismatch. Review the saved evidence rather than interpreting a parser test as OCR accuracy. Generated evidence belongs outside this demo directory and is not included in the contribution.
 
 ## Limitations and local behavior
 

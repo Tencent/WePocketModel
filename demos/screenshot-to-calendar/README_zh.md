@@ -24,6 +24,10 @@ python -m pip install -r demos/screenshot-to-calendar/requirements.txt
 
 hf download tencent/WePocketModel1.0-2B --revision 68d8975772f76ea053ce9f696e47b185d51936b4 --local-dir checkpoints/WePocketModel1.0-2B
 
+# 验证时使用顺序加载权重，Bash 设置方式
+export HF_DEACTIVATE_ASYNC_LOAD=1
+# Windows PowerShell 改用
+# $env:HF_DEACTIVATE_ASYNC_LOAD = '1'
 python demos/screenshot-to-calendar/app.py --model checkpoints/WePocketModel1.0-2B --device cpu --threads 8
 ```
 
@@ -61,9 +65,19 @@ python demos/screenshot-to-calendar/samples/generate_samples.py --font /path/to/
 
 ## 验证
 
-2026-12-06 的本地程序验证环境为 Windows 11、Intel Core i7-14650HX、32 GB 内存、Python 3.12.4、Pillow 12.3.0。20 项 Demo 单元/HTTP 测试及原有 4 项推理契约测试通过。Chromium 桌面和 390 像素移动布局检查覆盖失败重试、撤销确认、活动区间与下载；界面验证使用确定性识别函数。下载的日历另用 icalendar 7.3.2 解析通过，该工具仅用于验证，无需安装即可运行 Demo。
+2026-12-06 的本地程序验证环境为 Windows 11、Intel Core i7-14650HX、32 GB 内存、Python 3.12.4、Pillow 12.3.0。24 项 Demo 单元/HTTP 测试及原有 4 项推理契约测试通过。Chromium 桌面和 390 像素移动布局检查覆盖失败重试、撤销确认、活动区间与下载；界面验证使用确定性识别函数。下载的日历另用 icalendar 7.3.2 解析通过，该工具仅用于验证，无需安装即可运行 Demo。
 
-**三张示例的真实模型验证尚未完成。** 使用固定版本 2B 权重、PyTorch 2.10.0 CPU 和 Transformers 5.3.0，在 Windows 权重转换阶段发生原生访问冲突。一次监测中系统可用提交内存接近耗尽，确切原因尚未确定，降低加载并发后仍失败。因此暂不宣称三个示例的模型识别结果或耗时。正常启动后可用下方脚本重新验证。
+通过真实 HTTP 服务验证了固定版本 2B 权重，环境为 PyTorch 2.10.0 CPU、Transformers 5.3.0、8 个 CPU 线程，设置 HF_DEACTIVATE_ASYNC_LOAD=1。三张示例各自的五个草稿字段均与人工预期一致；活动区间示例另外核对了原始起止时间，确保没有因参加时段留空而遗漏原文。
+
+- lecture.png 耗时 28.4 秒，名称、地点、参加时段及独立的报名截止均符合预期。
+- window.png 耗时 32.8 秒，活动和报名区间符合预期，实际参加时段留空。
+- incomplete.png 耗时 20.6 秒，名称和地点符合预期，没有补猜年份或参加时段。
+
+耗时为模型驻留后的 HTTP 请求总耗时，不含加载。三张自制图片仅用于复现，不能代表整体 OCR 准确率或性能。自由描述式提示词在同样图片上曾漏字段，正式提示词明确要求五个标签。解析兼容标签和值分行、分号分隔字段，并始终保留模型原文。
+
+另用一张本地活动截图，通过 Chromium 与真实驻留模型验证了完整流程，未模拟 OCR 或 API：保留原始区间，实际参加时段留空，人工填入测试时段后导出日历并独立解析。这张私人输入及生成产物不随仓库分发，公开复现使用上述虚构示例。
+
+较繁忙环境曾在权重转换时出现 Windows 原生访问冲突，一次监测中可用提交内存接近耗尽。释放内存并使用顺序加载后成功启动，启动前约有 14.4 GiB 可用物理内存。这是本次实测环境，不构成最低内存保证；请留出足够内存并查看终端诊断信息。
 
 轻量测试无需下载或加载模型。
 
@@ -80,7 +94,7 @@ HTTP 测试注入确定性识别函数，用于验证文件校验、失败恢复
 python demos/screenshot-to-calendar/tests/real_model_smoke.py --output results/screenshot-calendar-check.json
 ```
 
-脚本通过真实 HTTP 接口发送三个示例，记录模型原文、解析字段、与人工预期的逐字段精确比较及耗时。任何字段不匹配都会返回非零状态。请查看实际记录判断问题，避免将程序解析测试当作模型准确率。生成结果放在 Demo 目录之外，不随贡献提交。
+脚本通过真实 HTTP 接口发送三个示例，记录模型原文、解析字段、与人工预期的逐字段精确比较及耗时。活动区间还会与清单中的 expected_source 核对原始日期，避免因参加时段为空而掩盖原文漏读。任何字段不匹配都会返回非零状态。请查看实际记录判断问题，避免将程序解析测试当作模型准确率。生成结果放在 Demo 目录之外，不随贡献提交。
 
 ## 已知限制和本地运行行为
 
