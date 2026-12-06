@@ -2,7 +2,7 @@
 
 import re
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 
 def _text(payload, key, limit, required=False):
@@ -23,6 +23,32 @@ def confirmed_event(payload):
     title = _text(payload, "title", 300, True)
     location = _text(payload, "location", 1000)
     notes = _text(payload, "notes", 6000)
+    all_day = payload.get("all_day", False)
+    if not isinstance(all_day, bool):
+        raise ValueError("全天选项格式不正确")
+    if all_day:
+        days = []
+        try:
+            for key in ("start", "end"):
+                value = _text(payload, key, 10, True)
+                if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+                    raise ValueError("请填写完整日期")
+                days.append(date.fromisoformat(value))
+            if days[1] < days[0]:
+                raise ValueError("结束日期不能早于开始日期")
+            days[1] + timedelta(days=1)
+        except (ValueError, OverflowError) as exc:
+            raise ValueError("全天日程日期无效，请检查起止日期") from exc
+        return {
+            "title": title,
+            "location": location,
+            "notes": notes,
+            "start": days[0].isoformat(),
+            "end": days[1].isoformat(),
+            "all_day": True,
+            "utc_offset": None,
+            "confirmed": True,
+        }
     offset = _text(payload, "utc_offset", 6, True)
     match = re.fullmatch(r"([+-])(\d{2}):(\d{2})", offset)
     if not match:
@@ -55,6 +81,7 @@ def confirmed_event(payload):
         "end": dates[1].isoformat(),
         "utc_offset": offset,
         "confirmed": True,
+        "all_day": False,
     }
 
 
@@ -88,6 +115,15 @@ def export_ics(event):
             .strftime("%Y%m%dT%H%M%SZ")
         )
 
+    if event.get("all_day"):
+        start = date.fromisoformat(event["start"])
+        end = date.fromisoformat(event["end"]) + timedelta(days=1)
+        times = [
+            "DTSTART;VALUE=DATE:" + start.strftime("%Y%m%d"),
+            "DTEND;VALUE=DATE:" + end.strftime("%Y%m%d"),
+        ]
+    else:
+        times = ["DTSTART:" + utc(event["start"]), "DTEND:" + utc(event["end"])]
     lines = [
         "BEGIN:VCALENDAR",
         "VERSION:2.0",
@@ -96,8 +132,7 @@ def export_ics(event):
         "BEGIN:VEVENT",
         f"UID:{uuid.uuid4()}@screenshot-to-calendar.local",
         "DTSTAMP:" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"),
-        "DTSTART:" + utc(event["start"]),
-        "DTEND:" + utc(event["end"]),
+        *times,
         "SUMMARY:" + _escape(event["title"]),
         "LOCATION:" + _escape(event["location"]),
         "DESCRIPTION:" + _escape(event["notes"]),

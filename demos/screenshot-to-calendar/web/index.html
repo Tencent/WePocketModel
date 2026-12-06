@@ -15,18 +15,22 @@
           >WePM <span class="brand-divider">/</span> Screenshot2Calendar</span
         >
       </div>
-      <span class="local-badge">本地运行</span>
+      <span class="local-badge" id="runtime-status">本地运行</span>
     </header>
     <main>
       <div class="intro">
         <p class="eyebrow">截图 → 核对 → 日历</p>
         <h1>把通知里的时间，<br />放进你的日历。</h1>
         <p class="intro-copy">
-          上传活动海报或通知截图，核对识别结果，再导出你实际参加的日程。
+          上传、拖入或粘贴截图，识别出的活动信息可直接编辑并导出。
         </p>
       </div>
       <div class="workspace">
-        <section class="source-panel" aria-labelledby="source-title">
+        <section
+          class="source-panel"
+          id="source-panel"
+          aria-labelledby="source-title"
+        >
           <div class="panel-heading">
             <h2 id="source-title">原始图片</h2>
             <span>PNG / JPEG / WebP · ≤ 8 MiB</span>
@@ -37,16 +41,28 @@
               type="file"
               accept="image/png,image/jpeg,image/webp"
           /></label>
+          <div class="capture-actions">
+            <button id="capture-image" type="button" class="secondary">
+              截图识别
+            </button>
+            <button id="paste-image" type="button" class="secondary">
+              粘贴截图
+            </button>
+          </div>
+          <p class="input-hint">
+            也可拖入图片，或用系统截图工具截图后按 Ctrl+V 粘贴识别。
+          </p>
           <div class="samples">
             <span>先试试示例</span
             ><button type="button" data-sample="lecture">讲座通知</button
             ><button type="button" data-sample="window">活动区间</button
             ><button type="button" data-sample="incomplete">信息不全</button>
+            <button type="button" data-sample="date-only">只有日期</button>
           </div>
           <div class="image-stage" id="image-stage">
             <div id="placeholder">
               <span class="paper-mark" aria-hidden="true">▤</span>
-              <p>你的截图会显示在这里</p>
+              <p>将图片拖到这里，或选择截图</p>
               <small>核对时可点击图片放大</small>
             </div>
             <button type="button" id="zoom" hidden aria-label="放大原始图片">
@@ -64,7 +80,7 @@
         <section class="draft-panel" aria-labelledby="draft-title">
           <div class="panel-heading">
             <h2 id="draft-title">日程草稿</h2>
-            <span class="draft-badge">等待核对</span>
+            <span class="draft-badge">可直接编辑</span>
           </div>
           <div id="warnings" role="status">
             <p class="empty-note">
@@ -105,8 +121,11 @@
               /></label>
               <div class="time-block">
                 <p class="field-intro">
-                  实际参加时间 <span>请确认你准备参加的具体时段</span>
+                  活动时间 <span>已识别的时间会直接填入，可在这里修改。</span>
                 </p>
+                <label class="all-day-control"
+                  ><input id="all-day" type="checkbox" />全天</label
+                >
                 <div class="time-grid">
                   <label
                     >开始<input
@@ -116,7 +135,8 @@
                       step="1"
                       required /></label
                   ><label
-                    >结束<input
+                    ><span id="end-label">结束</span
+                    ><input
                       id="end"
                       name="end"
                       type="datetime-local"
@@ -125,19 +145,22 @@
                   /></label>
                 </div>
               </div>
-              <label
-                >UTC 时区偏移<input
-                  id="utc-offset"
-                  name="utc_offset"
-                  value="+08:00"
-                  required
-                  pattern="[+-][0-9]{2}:[0-9]{2}"
-                  maxlength="6"
-                  aria-describedby="timezone-help"
-              /></label>
-              <p id="timezone-help" class="field-help">
-                中国标准时间为 +08:00。请填写活动当天的偏移，夏令时需自行调整。
-              </p>
+              <div id="timezone-group">
+                <label
+                  >UTC 时区偏移<input
+                    id="utc-offset"
+                    name="utc_offset"
+                    value="+08:00"
+                    required
+                    pattern="[+-][0-9]{2}:[0-9]{2}"
+                    maxlength="6"
+                    aria-describedby="timezone-help"
+                /></label>
+                <p id="timezone-help" class="field-help">
+                  中国标准时间为
+                  +08:00。请填写活动当天的偏移，夏令时需自行调整。
+                </p>
+              </div>
               <label
                 >备注<textarea
                   id="notes"
@@ -147,11 +170,6 @@
                   placeholder="可补充参与方式、报名要求等"
                 ></textarea>
               </label>
-              <label class="confirmation"
-                ><input id="confirmed" type="checkbox" /><span
-                  >我已核对原图，并确认实际参加时间与时区。</span
-                ></label
-              >
               <div class="exports">
                 <button type="submit" id="export-ics" disabled>
                   下载日历 .ics</button

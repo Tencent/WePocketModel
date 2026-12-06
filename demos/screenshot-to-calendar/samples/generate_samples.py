@@ -7,6 +7,25 @@ from PIL import Image, ImageDraw, ImageFont
 
 SAMPLES = [
     {
+        "id": "date-only",
+        "caption": "只有日期",
+        "lines": [
+            "活动名称：社区开放日",
+            "开始时间：2027年4月9日",
+            "结束时间：2027年4月11日",
+            "活动地点：示例展厅",
+            "报名时间：无需报名",
+        ],
+        "expected": {
+            "title": "社区开放日",
+            "location": "示例展厅",
+            "start": "2027-04-09",
+            "end": "2027-04-11",
+            "registration": "无需报名",
+            "all_day": True,
+        },
+    },
+    {
         "id": "lecture",
         "caption": "明确时段",
         "lines": [
@@ -38,8 +57,8 @@ SAMPLES = [
         "expected": {
             "title": "社区阅读志愿活动",
             "location": "示例社区服务中心",
-            "start": "",
-            "end": "",
+            "start": "2027-02-01T00:00:00",
+            "end": "2027-02-10T00:00:00",
             "registration": "2027-01-20 09:00:00 至 2027-01-28 18:00:00",
         },
         "expected_source": {

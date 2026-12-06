@@ -3,6 +3,27 @@ from extraction import parse_extraction
 
 
 class DraftTests(unittest.TestCase):
+    def test_unlabelled_first_line_title_is_retained_with_other_activity_fields(self):
+        d = parse_extraction(
+            "2027示例会议与志愿者活动\n开始时间：2027-04-09 14:00\n结束时间：2027-04-09 16:00\n活动地点：展厅"
+        )
+        self.assertEqual(d["title"], "2027示例会议与志愿者活动")
+
+    def test_generic_heading_or_label_is_not_used_as_missing_title(self):
+        for first in [
+            "活动通知",
+            "**活动通知**",
+            "**未提供**",
+            "2027-04-09",
+            "活动名称：未提供",
+            "开始时间：2027-04-09 14:00",
+        ]:
+            with self.subTest(first=first):
+                d = parse_extraction(
+                    first + "\n结束时间：2027-04-09 16:00\n活动地点：展厅"
+                )
+                self.assertEqual(d["title"], "")
+
     def test_values_on_following_lines_and_missing_fields(self):
         draft = parse_extraction(
             "活动名称：\n周末摄影交流\n开始时间：\n未提供\n结束时间：\n未提供\n活动地点：\n示例公园南门\n报名时间：\n未提供"
@@ -50,7 +71,7 @@ class DraftTests(unittest.TestCase):
         self.assertEqual(d["start"], "2027-01-09T14:00:00")
         self.assertEqual(d["end"], "2027-01-09T16:30:00")
 
-    def test_multiday_midnight_and_bad_order_leave_participation_empty(self):
+    def test_recognized_multiday_midnight_and_bad_order_remain_editable(self):
         for start, end in [
             ("2027-01-01 00:00", "2027-01-13 00:00"),
             ("2027-01-01 14:00", "2027-01-02 16:00"),
@@ -58,7 +79,8 @@ class DraftTests(unittest.TestCase):
         ]:
             with self.subTest(start=start, end=end):
                 d = parse_extraction(f"开始时间：{start}\n结束时间：{end}")
-                self.assertEqual((d["start"], d["end"]), ("", ""))
+                self.assertEqual(d["start"], start.replace(" ", "T") + ":00")
+                self.assertEqual(d["end"], end.replace(" ", "T") + ":00")
                 self.assertEqual(d["source"]["start"], start)
                 self.assertTrue(d["warnings"])
 
@@ -79,11 +101,13 @@ class DraftTests(unittest.TestCase):
         self.assertEqual((d["title"], d["location"]), ("", ""))
         self.assertTrue(any("冲突" in w for w in d["warnings"]))
 
-    def test_multiple_events_clear_times_even_if_times_identical(self):
+    def test_conflicting_titles_do_not_erase_unambiguous_time_values(self):
         d = parse_extraction(
             "活动名称：甲\n开始时间：2027-01-09 14:00\n结束时间：2027-01-09 16:00\n活动名称：乙\n开始时间：2027-01-09 14:00\n结束时间：2027-01-09 16:00"
         )
-        self.assertEqual((d["start"], d["end"]), ("", ""))
+        self.assertEqual(d["title"], "")
+        self.assertEqual(d["start"], "2027-01-09T14:00:00")
+        self.assertTrue(d["warnings"])
 
     def test_markdown_labels_and_no_information(self):
         d = parse_extraction(
@@ -96,7 +120,7 @@ class DraftTests(unittest.TestCase):
             "- **活动名称**：测试\n- **活动地点**：未提供\n开始时间：未知",
         )
 
-    def test_unparseable_period_never_overrides_conflicting_evidence(self):
+    def test_unparseable_period_warns_without_erasing_explicit_times(self):
         for period in [
             "2027-01-10 14:00",
             "1月10日 下午",
@@ -106,8 +130,65 @@ class DraftTests(unittest.TestCase):
                 d = parse_extraction(
                     f"活动时间：{period}\n开始时间：2027-01-09 14:00\n结束时间：2027-01-09 16:00"
                 )
-                self.assertEqual((d["start"], d["end"]), ("", ""))
+                self.assertEqual(d["start"], "2027-01-09T14:00:00")
                 self.assertTrue(any("活动时间" in w for w in d["warnings"]))
+
+    def test_date_only_notice_prefills_all_day_without_inventing_clock(self):
+        for text, start, end in [
+            (
+                "开始时间：2027年4月9日\n结束时间：2027年4月11日",
+                "2027-04-09",
+                "2027-04-11",
+            ),
+            ("活动时间：2027-04-09", "2027-04-09", "2027-04-09"),
+            ("活动时间：2027-04-09 至 2027-04-11", "2027-04-09", "2027-04-11"),
+        ]:
+            with self.subTest(text=text):
+                d = parse_extraction(text)
+                self.assertTrue(d["all_day"])
+                self.assertEqual((d["start"], d["end"]), (start, end))
+
+    def test_chinese_clock_and_weekday_are_normalized(self):
+        d = parse_extraction(
+            "开始时间：2027年4月9日（周五）下午2点30分\n结束时间：2027年4月9日 下午4点"
+        )
+        self.assertEqual(d["start"], "2027-04-09T14:30:00")
+        self.assertEqual(d["end"], "2027-04-09T16:00:00")
+
+    def test_missing_one_time_preserves_other_recognized_value(self):
+        d = parse_extraction("开始时间：2027-04-09 14:30\n结束时间：未提供")
+        self.assertEqual(d["start"], "2027-04-09T14:30:00")
+        self.assertEqual(d["end"], "")
+
+    def test_colon_clock_after_chinese_date_and_weekday(self):
+        d = parse_extraction(
+            "开始时间：2027年4月9日（周五）14:30\n结束时间：2027年4月9日 下午4:00"
+        )
+        self.assertEqual(d["start"], "2027-04-09T14:30:00")
+        self.assertEqual(d["end"], "2027-04-09T16:00:00")
+
+    def test_mixed_precision_keeps_known_clock_for_editing(self):
+        d = parse_extraction("开始时间：2027年4月9日\n结束时间：2027-04-11 16:30")
+        self.assertTrue(d["all_day"])
+        self.assertEqual(d["timed_values"]["end"], "2027-04-11T16:30:00")
+
+    def test_conflicting_date_only_end_is_not_replaced_with_start(self):
+        for text in [
+            "开始时间：2027-04-09\n结束时间：2027-04-10\n结束时间：2027-04-11",
+            "开始时间：2027-04-09\n结束时间：2027-04-10\n活动时间：2027-04-09 至 2027-04-11",
+        ]:
+            with self.subTest(text=text):
+                d = parse_extraction(text)
+                self.assertEqual(d["start"], "2027-04-09")
+                self.assertEqual(d["end"], "")
+
+    def test_date_only_period_preserves_compatible_precise_times(self):
+        d = parse_extraction(
+            "event time: 2027-04-09\nstart: 2027-04-09 14:30\nend: 2027-04-09 16:30"
+        )
+        self.assertEqual(d["start"], "2027-04-09T14:30:00")
+        self.assertEqual(d["end"], "2027-04-09T16:30:00")
+        self.assertFalse(d["all_day"])
 
 
 if __name__ == "__main__":

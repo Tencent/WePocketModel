@@ -77,6 +77,31 @@ class CalendarTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             confirmed_event(payload(title="bad\x00title"))
 
+    def test_all_day_dates_export_inclusive_end_as_exclusive_ics_date(self):
+        event = confirmed_event(
+            payload(start="2027-04-09", end="2027-04-11", all_day=True)
+        )
+        self.assertTrue(event["all_day"])
+        self.assertEqual(event["start"], "2027-04-09")
+        data = export_ics(event)
+        self.assertIn(b"DTSTART;VALUE=DATE:20270409\r\n", data)
+        self.assertIn(b"DTEND;VALUE=DATE:20270412\r\n", data)
+        single = confirmed_event(
+            payload(start="2027-04-09", end="2027-04-09", all_day=True)
+        )
+        self.assertIn(b"DTEND;VALUE=DATE:20270410", export_ics(single))
+
+    def test_invalid_all_day_type_dates_order_and_overflow_rejected(self):
+        for changes in [
+            dict(all_day="false"),
+            dict(all_day=True, start="2027-04-09", end="2027-04-08"),
+            dict(all_day=True, start="2027-02-30", end="2027-03-01"),
+            dict(all_day=True, start="9999-12-31", end="9999-12-31"),
+        ]:
+            with self.subTest(changes=changes):
+                with self.assertRaises(ValueError):
+                    confirmed_event(payload(**changes))
+
 
 if __name__ == "__main__":
     unittest.main()

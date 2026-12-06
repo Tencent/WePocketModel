@@ -4,6 +4,7 @@ import argparse
 import io
 import json
 import logging
+import math
 import socket
 import sys
 import threading
@@ -19,7 +20,9 @@ HERE = Path(__file__).resolve().parent
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
 MAX_PIXELS = 30_000_000
 PROMPT = (
-    "请读取图片，按以下五行格式输出。缺失内容写未提供，不要猜测日期。\n"
+    "请读取图片中的具体活动信息。活动名称取完整的实际活动标题，"
+    "不要用平台名、栏目名或配图文字。按以下五行格式输出。"
+    "日期和钟点按原文，缺失内容写未提供，不要猜测。\n"
     "活动名称：\n开始时间：\n结束时间：\n活动地点：\n报名时间："
 )
 FORMATS = {"image/png": "PNG", "image/jpeg": "JPEG", "image/webp": "WEBP"}
@@ -50,7 +53,7 @@ class DemoHandler(BaseHTTPRequestHandler):
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header(
                 "Content-Security-Policy",
-                "default-src 'self'; img-src 'self' blob:; style-src 'self'; script-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+                "default-src 'self'; img-src 'self' blob:; media-src 'self' blob:; style-src 'self'; script-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
             )
             if filename:
                 self.send_header(
@@ -82,7 +85,12 @@ class DemoHandler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path == "/health":
             self.respond(
-                200, {"ready": True, "busy": self.server.inference_lock.locked()}
+                200,
+                {
+                    "ready": True,
+                    "busy": self.server.inference_lock.locked(),
+                    "device": getattr(self.server, "device", "unknown"),
+                },
             )
         elif path in self.server.static:
             file, content_type = self.server.static[path]
@@ -209,14 +217,15 @@ def create_server(extractor, port=0):
     return server
 
 
-def load_extractor(model_path, device, threads):
+def load_extractor(model_path, device, threads, min_free_gib=None):
     sys.path.insert(0, str(HERE.parents[1] / "inference"))
     import torch
     from runtime import UniModelTransformers
 
     torch.set_num_threads(threads)
     torch.set_num_interop_threads(1)
-    model = UniModelTransformers(model_path, device=device)
+    options = {} if min_free_gib is None else {"min_free_gib": min_free_gib}
+    model = UniModelTransformers(model_path, device=device, **options)
 
     def extract(data):
         result = model.generate(
@@ -227,7 +236,7 @@ def load_extractor(model_path, device, threads):
     return extract
 
 
-def main():
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--model", type=Path, required=True, help="Complete local WePM model directory"
@@ -235,17 +244,33 @@ def main():
     parser.add_argument("--device", choices=["cpu", "cuda:0"], default="cpu")
     parser.add_argument("--threads", type=int, default=8)
     parser.add_argument("--port", type=int, default=8094)
-    args = parser.parse_args()
+    parser.add_argument(
+        "--min-free-gib",
+        type=float,
+        default=None,
+        help="Explicit free CUDA memory threshold in GiB; default is the runtime's weights + 2 GiB",
+    )
+    args = parser.parse_args(argv)
     if not args.model.is_dir() or args.threads < 1 or not 0 < args.port < 65536:
         parser.error(
             "Provide a complete model directory, positive thread count and valid port"
         )
+    if args.min_free_gib is not None and (
+        not math.isfinite(args.min_free_gib) or args.min_free_gib < 0
+    ):
+        parser.error("--min-free-gib must be finite and nonnegative")
+    return args
+
+
+def main():
+    args = parse_args()
     # Reserve the port before the expensive load, but serve only after the model is ready.
     server = create_server(None, args.port)
+    server.device = args.device
     try:
         print("Loading local WePM model...", flush=True)
         server.extractor = load_extractor(
-            args.model.resolve(), args.device, args.threads
+            args.model.resolve(), args.device, args.threads, args.min_free_gib
         )
         print(
             f"Ready: http://127.0.0.1:{server.server_port} (Ctrl+C to stop)", flush=True
