@@ -1,14 +1,28 @@
-# Remote-sensing semantic localization
+<h1 align="center">Remote-Sensing Semantic Localization Demo</h1>
 
-[简体中文](README_zh.md)
+<p align="center"><sub><a href="README_zh.md">中文</a> · English</sub></p>
 
-Upload an aerial image and enter **“Find the bridge”** to view a heatmap of the target location. The demo's LoRA was trained on remote-sensing image–text pairs; see the [fine-tuning guide](../../finetune/train/README.md) for training instructions.
+A locally deployed remote-sensing localization demo. Upload an aerial image and describe a target in one sentence; WePM extracts the search query and generates a localization heatmap. The interface lets you switch between the base model and a remote-sensing LoRA, and view the original image, heatmap and overlay.
 
-![Full interface with a bridge localization result](docs/bridge-localization.jpg)
+<div align="center">
+  <img src="docs/bridge-localization.jpg" alt="Full remote-sensing localization interface" width="720">
+</div>
 
-## Install
+## Use Case and WePM Capabilities
 
-Run from the repository root:
+- Generation: extract search keywords from instructions such as “Find the bridge”.
+- Retrieval: locate targets in aerial imagery using image–text similarity.
+- Task adaptation: enable a LoRA trained on remote-sensing image–text pairs in the interface; see the [fine-tuning guide](../../finetune/train/README.md) for training instructions.
+
+## WePM Model Version
+
+Uses [WePM 1.0 2B](../../README.md#model-weights) (Transformers) with its remote-sensing LoRA adapter.
+
+Verified on CPU with Ubuntu 22.04 and Python 3.10.
+
+## Installation and Running
+
+Run the following commands from the repository root. Dependencies are provided in `finetune/requirements.txt`:
 
 ```bash
 python3.10 -m venv .venv-finetune
@@ -17,9 +31,7 @@ python -m pip install --upgrade pip
 python -m pip install -r finetune/requirements.txt
 ```
 
-## Start
-
-Prepare the [WePM 1.0 2B checkpoint](../../README.md#model-weights) and its LoRA adapter, then replace `BASE` and `LORA` with their local directories. This command starts the demo on CPU and loads the example image:
+Replace `BASE` and `LORA` with your local model and adapter directories, then start:
 
 ```bash
 export BASE=/path/to/WePocketModel1.0-2B
@@ -38,11 +50,23 @@ Open [http://127.0.0.1:8770](http://127.0.0.1:8770) in your browser. If the serv
 ssh -N -L 8770:127.0.0.1:8770 your-server
 ```
 
-## Use
+## Usage
 
 1. Click **Use example image**, or upload your own aerial image.
 2. Enter an instruction such as **Find the bridge**.
 3. Select **RS LoRA** or **Base model**, then click **Start localization**.
 4. Switch between **Overlay**, **Heatmap** and **Original**, and click **Download heatmap** to save the heatmap.
 
+## Sample Data and Expected Output
+
+A bridge scene is included for a quick example:
+
+| Sample image | Instruction | Expected result |
+| --- | --- | --- |
+| [assets/bridge.jpg](assets/bridge.jpg) | Find the bridge | Warm colors around the bridge in the heatmap |
+
 Colors indicate relative semantic similarity within the current image.
+
+## External Services and Network Dependencies
+
+Dependency installation and model downloads require network access. With local model weights, an adapter and an image ready, inference runs locally.
