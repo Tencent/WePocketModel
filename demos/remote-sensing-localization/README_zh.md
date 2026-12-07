@@ -6,8 +6,6 @@
 
 ![完整英文界面与桥梁定位结果](docs/bridge-localization.jpg)
 
-截图展示此前保存的 WePM 1.0 2B + RSITMD Embed LoRA CPU 运行结果，原始指令为“帮我找到桥”。英文 README 提供完整的 2B CPU 启动命令。
-
 ## 安装
 
 所有命令从仓库根目录执行。Demo 复用现有 Transformers 推理和 PEFT 适配器功能，无需额外 Web 框架。目前不支持 GGUF、MLX 的适配器推理。
