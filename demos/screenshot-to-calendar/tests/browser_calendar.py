@@ -42,7 +42,8 @@ def run(browser_path, artifacts):
         page.on("pageerror", lambda error: errors.append(str(error)))
         checks = []
         try:
-            page.goto(f"http://127.0.0.1:{port}")
+            # Anchor the fixture month instead of depending on today's date.
+            page.goto(f"http://127.0.0.1:{port}/#date=2026-12-07")
             page.locator("#calendar-status").filter(has_text="已读取").wait_for()
             assert page.locator(".month-cell").count() == 42
             # The whole date cell, including its empty area, creates an event.
