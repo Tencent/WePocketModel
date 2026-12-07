@@ -74,15 +74,18 @@ The runtime's default CUDA gate is checkpoint bytes plus 2 GiB: about 6.16 GiB f
 - **Date-only notices:** full dates without clocks become an all-day event. End date is inclusive in the form/JSON; .ics converts it to the next-day exclusive DTEND. A sole date becomes one day. Toggle 全天 off to add clocks. Any already recognized clock is retained when switching back from the date-only view.
 - **Compare evidence:** the original image can be enlarged, and the source activity/registration times and raw model text remain available. A long event window may need shortening to the slot you plan to attend.
 
+An interval may appear in start, end or event-time output, such as 2026年11月11日14:00 至 11月11日17:30. It is split into both editable endpoints; omitted end years/dates use explicit temporal evidence, never the title or today's date. Fully specified endpoint years take precedence. Ambiguous year rollovers stay unresolved while retaining the known start. Raw source fields are preserved for comparison.
+
 JSON includes title, location, start, end, all_day, utc_offset, notes and confirmed. Timed values contain an explicit fixed UTC offset. All-day values are dates, with utc_offset null. Clicking download is the explicit export action; the API's confirmed field records that action. No calendar account is modified.
 
 ## Samples and measured results
 
-The four original fictional notices, source generator and human-authored expectations are in [samples/](samples/). No private input or generated model output is committed.
+The five original fictional notices, source generator and human-authored expectations are in [samples/](samples/). No private input or generated model output is committed.
 
-Verified on Windows 11, Intel i7-14650HX, 32 GB RAM, RTX 4050 Laptop GPU 6 GB, Python 3.12.4, PyTorch 2.10.0+cu128, Transformers 5.3.0, eight CPU threads and the pinned 2B checkpoint. All four real HTTP checks matched:
+Verified on Windows 11, Intel i7-14650HX, 32 GB RAM, RTX 4050 Laptop GPU 6 GB, Python 3.12.4, PyTorch 2.10.0+cu128, Transformers 5.3.0, eight CPU threads and the pinned 2B checkpoint. All five real HTTP checks matched:
 
 - date-only.png: 2.2 s, dates filled as an all-day range without inventing clocks.
+- abbreviated-range.png: omitted-year interval with start/end fields expected at 2026-11-11 14:00 and 17:30.
 - lecture.png: 3.9 s, precise editable event slot and separate registration deadline.
 - window.png: 4.7 s, original midnight/multi-day times retained in the editable form.
 - incomplete.png: 2.0 s, known title/location retained, missing year/clocks left unresolved.
@@ -96,7 +99,7 @@ cd demos/screenshot-to-calendar
 python -m unittest discover -s tests -v
 ```
 
-The 37 unit/HTTP/configuration tests do not load weights. HTTP tests inject OCR for transport/export behavior. Date tests cover partial evidence, date/clock precision, conflicts, midnight/multi-day preservation and all-day calendar semantics.
+The 46 unit/HTTP/configuration tests do not load weights. HTTP tests inject OCR for transport/export behavior. Date tests cover partial evidence, date/clock precision, conflicts, midnight/multi-day preservation, abbreviated intervals under any time label, explicit year precedence and all-day calendar semantics. A browser replay of the reported combined-start output verifies both input values and unchanged/edited calendar exports.
 
 Start the real server, then run from the repository root:
 

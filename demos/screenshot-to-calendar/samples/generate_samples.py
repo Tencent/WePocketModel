@@ -7,6 +7,24 @@ from PIL import Image, ImageDraw, ImageFont
 
 SAMPLES = [
     {
+        "id": "abbreviated-range",
+        "caption": "省略年份的区间",
+        "lines": [
+            "活动名称：秋季开放日",
+            "活动时间：2026年11月11日14:00 至 11月11日17:30",
+            "活动地点：示例交流中心",
+            "报名截止：2026-11-10 18:00:00",
+        ],
+        "expected": {
+            "title": "秋季开放日",
+            "location": "示例交流中心",
+            "start": "2026-11-11T14:00:00",
+            "end": "2026-11-11T17:30:00",
+            "registration": "2026-11-10 18:00:00",
+            "all_day": False,
+        },
+    },
+    {
         "id": "date-only",
         "caption": "只有日期",
         "lines": [

@@ -3,6 +3,84 @@ from extraction import parse_extraction
 
 
 class DraftTests(unittest.TestCase):
+    def test_reported_range_in_start_field_prefills_both_inputs(self):
+        raw = "2026年11月11日14:00 至 11月11日17:30"
+        d = parse_extraction(
+            "活动名称：2027示例开放日\n开始时间："
+            + raw
+            + "\n结束时间：\n活动地点：示例展厅\n报名时间：您已报名"
+        )
+        self.assertEqual(d["start"], "2026-11-11T14:00:00")
+        self.assertEqual(d["end"], "2026-11-11T17:30:00")
+        self.assertEqual(d["source"]["start"], raw)
+        self.assertFalse(d["all_day"])
+
+    def test_abbreviated_range_variants_in_any_time_field(self):
+        for label in ["开始时间", "结束时间", "活动时间"]:
+            for text, expected_end in [
+                ("2026年11月11日14:00 至 11月11日17:30", "2026-11-11T17:30:00"),
+                ("2026年11月11日14:00 至 11月12日17:30", "2026-11-12T17:30:00"),
+                ("2026-11-11 14:00-17:30", "2026-11-11T17:30:00"),
+                ("2026年11月11日14:00—2026年11月12日17:30", "2026-11-12T17:30:00"),
+            ]:
+                with self.subTest(label=label, text=text):
+                    d = parse_extraction(label + "：" + text)
+                    self.assertEqual(d["start"], "2026-11-11T14:00:00")
+                    self.assertEqual(d["end"], expected_end)
+
+    def test_separate_abbreviated_end_uses_explicit_start_year(self):
+        d = parse_extraction("开始时间：2026年11月11日14:00\n结束时间：11月11日17:30")
+        self.assertEqual(d["end"], "2026-11-11T17:30:00")
+
+    def test_range_does_not_silently_replace_conflicting_explicit_end(self):
+        d = parse_extraction(
+            "开始时间：2026年11月11日14:00 至 11月11日17:30\n结束时间：2026-11-11 18:00"
+        )
+        self.assertEqual(d["start"], "2026-11-11T14:00:00")
+        self.assertEqual(d["end"], "")
+        self.assertTrue(any("冲突" in warning for warning in d["warnings"]))
+
+    def test_ambiguous_yearless_end_is_not_rolled_into_another_year(self):
+        d = parse_extraction("开始时间：2026-12-31 23:00\n结束时间：1月1日01:00")
+        self.assertEqual(d["start"], "2026-12-31T23:00:00")
+        self.assertEqual(d["end"], "")
+
+    def test_combined_range_retains_compatible_date_only_endpoint(self):
+        for text in [
+            "开始时间：2026-11-11 14:00 至 17:30\n结束时间：2026-11-11",
+            "开始时间：2026-11-11\n结束时间：2026-11-11 14:00 至 17:30",
+        ]:
+            with self.subTest(text=text):
+                d = parse_extraction(text)
+                self.assertEqual(d["start"], "2026-11-11T14:00:00")
+                self.assertEqual(d["end"], "2026-11-11T17:30:00")
+
+    def test_period_context_completes_matching_abbreviated_endpoint(self):
+        for end in ["11月11日17:30", "17:30"]:
+            with self.subTest(end=end):
+                d = parse_extraction(
+                    "活动时间：2026年11月11日14:00 至 11月11日17:30\n结束时间：" + end
+                )
+                self.assertEqual(d["start"], "2026-11-11T14:00:00")
+                self.assertEqual(d["end"], "2026-11-11T17:30:00")
+
+    def test_partial_range_retains_complete_start_when_end_year_is_ambiguous(self):
+        d = parse_extraction("开始时间：2026年12月31日23:00 至 1月1日01:00")
+        self.assertEqual(d["start"], "2026-12-31T23:00:00")
+        self.assertEqual(d["end"], "")
+
+    def test_explicit_end_year_resolves_abbreviated_range_tail(self):
+        for first, expected_start in [
+            ("2026年12月31日23:00 至 1月1日01:00", "2026-12-31T23:00:00"),
+            ("2026年1月1日23:00 至 1月1日01:00", "2026-01-01T23:00:00"),
+        ]:
+            with self.subTest(first=first):
+                d = parse_extraction(
+                    "开始时间：" + first + "\n结束时间：2027-01-01 01:00"
+                )
+                self.assertEqual(d["start"], expected_start)
+                self.assertEqual(d["end"], "2027-01-01T01:00:00")
+
     def test_unlabelled_first_line_title_is_retained_with_other_activity_fields(self):
         d = parse_extraction(
             "2027示例会议与志愿者活动\n开始时间：2027-04-09 14:00\n结束时间：2027-04-09 16:00\n活动地点：展厅"

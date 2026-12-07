@@ -92,29 +92,69 @@ def parse_datetime(value):
     return None
 
 
-def _range(value):
-    dates = re.split(r"\s*(?:至|到|~|—|–|\bto\b)\s*", value)
-    if len(dates) == 2 and all(parse_date(part) for part in dates):
-        return dates[0], dates[1]
-    matches = list(STAMP.finditer(value))
-    if (
-        len(matches) == 2
-        and not value[: matches[0].start()].strip()
-        and not value[matches[-1].end() :].strip()
-    ):
-        separator = value[matches[0].end() : matches[1].start()].strip()
-        if separator in {"至", "到", "-", "~", "—", "–", "to"}:
-            return matches[0].group(), matches[1].group()
-    # The full date and both clocks occur in this one explicitly labelled range.
-    if len(matches) == 1 and matches[0].start() == 0:
-        tail = re.fullmatch(
-            r"\s*(?:至|到|-|~|—|–|to)\s*(\d{1,2}:\d{2}(?::\d{2})?)",
-            value[matches[0].end() :],
+def _point(value):
+    return parse_datetime(value) or parse_date(value)
+
+
+def _complete_end(value, anchor):
+    """Inherit only an explicit start's date/year, never today's date or the title."""
+    value = _clean_date(value)
+    complete = _point(value)
+    if complete is not None:
+        return complete
+    if anchor is None:
+        return None
+    anchor_day = anchor.date() if isinstance(anchor, datetime) else anchor
+    if re.match(r"\d{1,2}月\d{1,2}日", value):
+        candidate = _point(f"{anchor.year}年{value}")
+    elif re.match(r"\d{1,2}[-/]\d{1,2}(?:\s|$)", value):
+        separator = "/" if "/" in value else "-"
+        candidate = _point(f"{anchor.year}{separator}{value}")
+    else:
+        candidate = parse_datetime(anchor_day.isoformat() + " " + value)
+    if candidate is not None:
+        candidate_day = (
+            candidate.date() if isinstance(candidate, datetime) else candidate
         )
-        start = parse_datetime(matches[0].group())
-        if tail and start:
-            return matches[0].group(), start.strftime("%Y-%m-%d") + " " + tail.group(1)
+        if candidate_day >= anchor_day:
+            return candidate
+    # A backwards month/day could imply a different year; leave it unresolved.
+    return None
+
+
+def _range(value, end_reference=None):
+    value = _clean_date(value)
+    for separator in re.finditer(r"至|到|[~～—–-]|\bto\b", value, flags=re.IGNORECASE):
+        first = _point(value[: separator.start()].strip())
+        if first is None:
+            continue
+        tail = value[separator.end() :].strip()
+        last = _complete_end(
+            tail, end_reference if end_reference is not None else first
+        )
+        if last is not None:
+            return first.isoformat(), last.isoformat()
+        clock = r"(?:上午|下午|晚上|中午)?\s*\d{1,2}(?::\d{2}(?::\d{2})?|(?:点|时)(?:\d{1,2}分?)?)"
+        day = rf"(?:{DAY}|\d{{1,2}}(?:月|[-/])\d{{1,2}}日?)"
+        if re.fullmatch(rf"(?:{day}(?:[ T]*{clock})?|{clock})", tail):
+            return first.isoformat(), tail
     return "", ""
+
+
+def _compact_points(values):
+    """A known clock refines a compatible date; distinct clocks still conflict."""
+    timed_days = {
+        point.date() for value in values if isinstance(point := _point(value), datetime)
+    }
+    return {
+        value
+        for value in values
+        if not (
+            isinstance(point := _point(value), date)
+            and not isinstance(point, datetime)
+            and point in timed_days
+        )
+    }
 
 
 def parse_extraction(text):
@@ -166,13 +206,56 @@ def parse_extraction(text):
         and not parse_datetime(first_line)
     ):
         seen["title"].add(first_line)
+    raw_source = {
+        key: next(iter(values)) if len(values) == 1 else ""
+        for key, values in seen.items()
+    }
+    # Models may put a complete interval under either endpoint label. Resolve
+    # candidates before checking conflicts, while keeping the original evidence.
+    endpoints = {"start": set(), "end": set()}
+    explicit_ends = _compact_points(
+        {
+            point.isoformat()
+            for value in seen["end"]
+            if (point := _point(value)) is not None
+        }
+    )
+    end_reference = (
+        _point(next(iter(explicit_ends))) if len(explicit_ends) == 1 else None
+    )
+    for key in endpoints:
+        for value in seen[key]:
+            first, last = _range(value, end_reference)
+            if first and last:
+                endpoints["start"].add(first)
+                endpoints["end"].add(last)
+            else:
+                point = _point(value)
+                endpoints[key].add(point.isoformat() if point else value)
+    endpoints = {key: _compact_points(values) for key, values in endpoints.items()}
+    anchor = end_reference or (
+        _point(next(iter(endpoints["start"]))) if len(endpoints["start"]) == 1 else None
+    )
+    if anchor is None and len(seen["period"]) == 1:
+        period = next(iter(seen["period"]))
+        first, _ = _range(period, end_reference)
+        anchor = _point(first) or _point(period)
+    if anchor is not None:
+        endpoints["end"] = {
+            completed.isoformat()
+            if (completed := _complete_end(value, anchor)) is not None
+            else value
+            for value in endpoints["end"]
+        }
+        endpoints["end"] = _compact_points(endpoints["end"])
+    seen.update(endpoints)
     for key, values in seen.items():
         if len(values) == 1:
             source[key] = next(iter(values))
         elif len(values) > 1:
             warnings.append(f"{ALIASES[key][0]}存在冲突或多个活动，请对照原图填写。")
     if source["period"]:
-        first, last = _range(source["period"])
+        first, last = _range(source["period"], end_reference)
         if not first and parse_date(source["period"]):
             first = last = source["period"]
         if not first or not last:
@@ -248,7 +331,7 @@ def parse_extraction(text):
             if value
         },
         "registration": source["registration"],
-        "source": source,
+        "source": raw_source,
         "warnings": list(dict.fromkeys(warnings)),
         "raw_text": text,
     }
