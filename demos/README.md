@@ -2,7 +2,7 @@
 
 [中文](README_zh.md)
 
-Built something with WePocketModel? Share a small, runnable demo that shows how WePM handles retrieval, generation, decision-making, or a workflow that combines them. Community demos go in `demos/`; the existing runnable examples remain in [`examples/`](../examples/README.md).
+Built an on-device tool with WePM? Share a small, runnable demo that shows how WePM handles retrieval, generation, decision-making, or a workflow that combines them. Community demos go in `demos/`; the existing runnable examples remain in [`examples/`](../examples/README.md).
 
 ## How to contribute
 
@@ -15,6 +15,7 @@ Built something with WePocketModel? Share a small, runnable demo that shows how 
 
 - **Focused:** Show a concrete use case and explain what WePM does in it. Use a short lowercase, hyphenated folder name, such as `demos/screenshot-search/`.
 - **Reproducible:** Include a `README.md` with setup and run commands, the WePM checkpoint and runtime used, dependencies, tested OS/hardware, and a small sample input with expected output. State any external services or network requirements.
+- **Visual results:** Include screenshots, a GIF, or a short video in the demo `README.md` that shows the demo actually running. Demos with clear visual results are easier to review and more likely to be merged.
 - **Small and self-contained:** Keep demo-specific code, configuration, and small samples inside its folder. Do not commit model weights, large media, generated artifacts, or machine-specific paths. Link to large downloads and walkthrough videos instead.
 - **Safe to share:** Use assets you have permission to redistribute under terms compatible with the repository's [license](../LICENSE). Credit third-party assets and list their licenses. Do not include secrets, personal data, or proprietary material.
 
