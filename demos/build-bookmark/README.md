@@ -4,6 +4,16 @@
 
 同一个 WePM 实例用 512 维图像嵌入检索所选说明书的步骤卡。候选包括最接近的三页以及第一名的前后页。结构化决策头对照照片和各候选页的部件描述，选择当前步骤或“无法匹配”。上传的图像只在本机内存中处理。
 
+## 拼装案例
+
+左列是送入 WePM-2B 的样例插画，中列是模型实际选中的说明书页，右列是用户随后看到的指令。
+
+| 工作台输入 | WePM 匹配的步骤 | 接下来怎么拼 |
+|---|---|---|
+| **蒸汽机车 · 样例 A**<br><img src="assets/locomotive/workbench-a.jpg" width="180" alt="工作台上的机车已有轮组和锅炉，右端还没有驾驶室"> | **第 2 页 · 锅炉**<br><img src="assets/locomotive/step-2.png" width="180" alt="第 2 页的机车只有轮组和锅炉"> | **第 3 页 · 安装驾驶室**<br><img src="assets/locomotive/step-3.png" width="180" alt="红色驾驶室装在锅炉右端，蓝窗朝外"> |
+| **机器人面具 · 样例 B**<br><img src="assets/robot/workbench-b.jpg" width="180" alt="面具上已有双眼、齿形嘴、头饰和两侧耳罩"> | **第 4 页 · 头饰和耳罩**<br><img src="assets/robot/step-4.png" width="180" alt="第 4 页的完整机器人面具"> | **已完成。** 第 4 页是最后一页，界面在这里结束拼装。 |
+| **双帆船 · 样例 A**<br><img src="assets/sailboat/workbench-a.jpg" width="180" alt="实际已完成第 3 页，桅杆左侧有一面金黄色帆"> | **误判为第 2 页 · 桅杆**<br><img src="assets/sailboat/step-2.png" width="180" alt="模型选中的第 2 页只有桅杆，漏掉了输入中的左帆"> | **重复提示安装左帆。** 对照左图，金黄色帆已经装好。点击“我已经装好左帆了”确认第 3 页后，界面才会提示安装右帆。 |
+
 ## 运行
 
 从仓库根目录执行。使用 Python 3.12，在独立环境中安装官方 Transformers CPU 运行时和 Flask。
