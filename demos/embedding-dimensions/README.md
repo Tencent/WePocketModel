@@ -16,6 +16,8 @@ Expected output:
 Valid inputs: 9 images, 9 queries
 ```
 
+The check validates the manifest, paths, IDs and labels, hashes the image files, and decodes every image to RGB using the same Pillow image-opening behavior as the upstream runtime, including HEIF/HEIC support when `pillow-heif` is installed. Empty files, non-images and truncated pixel data fail with the image ID and manifest-relative path before any model is constructed. This requires the image dependencies from the inference requirements but does not load a model. `--check-inputs` does not evaluate retrieval cutoffs, so a valid single-image manifest passes with the default options.
+
 The generator is deterministic and uses only the Python standard library:
 
 ```bash
@@ -90,7 +92,7 @@ python run.py --model "$MODEL_DIR" --model-id "$MODEL_ID" \
   --revision "$REVISION" --dims 128 1024 2048 --k 1 3 5
 ```
 
-The defaults are `--k 1 3`. K must be between one and the number of images. `--reuse-cache` reuses vectors only when the exact checkpoint contents and revision, inference source and dependency manifest, runtime environment and package versions, demo code, dimensions, image bytes, query text and labels all match. Otherwise it fails instead of mixing embeddings. Omit `--reuse-cache` to recompute. All outputs and cache files stay under the ignored `output/` directory.
+The defaults are `--k 1 3`. For inference/cache evaluation, K must be between one and the number of images; use `--k 1` for a single-image evaluation. `--reuse-cache` reuses vectors only when the exact checkpoint contents and revision, inference source and dependency manifest, runtime environment and package versions, demo code, dimensions, image bytes, query text and labels all match. Otherwise it fails instead of mixing embeddings. Omit `--reuse-cache` to recompute. All outputs and cache files stay under the ignored `output/` directory.
 
 ## Metric and storage definitions
 
@@ -128,7 +130,7 @@ python -m unittest discover -s demos/embedding-dimensions -p 'test_*.py' -v
 python demos/embedding-dimensions/run.py --check-inputs
 ```
 
-The 20 tests cover hand-computed metrics, high-dimensional scores checked against independent scalar sums with numerical warnings treated as errors, ties, malformed dimensions/inputs, sample integrity, cache invalidation/reuse, checkpoint-content fingerprints, exact FP32 preparation and a fake-runtime call-count contract. The tests verify orchestration under a test double separately from the real inference result. The preparation tests also parse the output using the pinned Safetensors library.
+The 26 tests cover hand-computed metrics, high-dimensional scores checked against independent scalar sums with numerical warnings treated as errors, ties, malformed dimensions/inputs, sample integrity, cache invalidation/reuse, checkpoint-content fingerprints, exact FP32 preparation and a fake-runtime call-count contract. Input regressions cover empty/non-image files, a valid PPM header with truncated pixels, failure before the model factory, valid PPM/JPEG, real HEIF/HEIC files checked in fresh processes, single-image preflight and inference-only K validation. The tests verify orchestration under a test double separately from the real inference result. The preparation tests also parse the output using the pinned Safetensors library.
 
 The initial real run exposed NumPy matmul warnings for finite normalized vectors. All 243 scores and rankings were independently checked; the largest score difference from Python `math.fsum` was about 1.24e-6 and rankings agreed. The evaluator now uses a generic float64 accumulation over stored float32 vectors, avoiding that platform matmul path. This numerical change does not alter model embeddings or the metric definitions. The platform warning's underlying cause was not established.
 

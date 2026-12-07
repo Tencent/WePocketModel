@@ -15,6 +15,14 @@ import sys
 import tempfile
 
 import numpy as np
+from PIL import Image
+
+try:
+    from pillow_heif import register_heif_opener
+except ImportError:
+    register_heif_opener = None
+else:
+    register_heif_opener()
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -95,6 +103,14 @@ def load_samples(manifest):
             raise ValueError("image paths must stay inside the sample directory")
         if not path.is_file():
             raise ValueError(f"missing image: {relative}")
+        try:
+            if register_heif_opener is None and path.suffix.lower() in {".heic", ".heif"}:
+                raise ValueError("HEIC input requires pillow-heif; install inference/requirements.txt")
+            # Match runtime.prepare_content: opening a header alone does not decode pixels.
+            with Image.open(path) as original:
+                original.convert("RGB").close()
+        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as error:
+            raise ValueError(f"invalid image {item['id']!r} ({relative}): {error}") from error
         prepared.append({"id": item["id"], "path": relative,
                          "sha256": digest_file(path), "local_path": path})
     image_ids = {item["id"] for item in images}
@@ -343,11 +359,11 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         samples = load_samples(args.samples)
-        if any(not 1 <= k <= len(samples["images"]) for k in args.k):
-            raise ValueError("k values must be between 1 and the number of images")
         if args.check_inputs:
             print(f"Valid inputs: {len(samples['images'])} images, {len(samples['queries'])} queries")
             return 0
+        if any(not 1 <= k <= len(samples["images"]) for k in args.k):
+            raise ValueError("k values must be between 1 and the number of images")
         if not all((args.model, args.model_id, args.revision)):
             raise ValueError("--model, --model-id and --revision are required for inference/cache evaluation")
         # Prohibit Hub access before importing the runtime or any Hub library.
