@@ -171,21 +171,37 @@ def validate_run_preflight(args, rows, world):
         sampler = DistributedSampler(
             rows, num_replicas=world, rank=rank, shuffle=True, seed=args.seed
         )
+        microbatches = math.ceil(len(sampler) / args.batch_size)
+        steps_per_epoch = math.ceil(microbatches / args.gradient_accumulation)
+        total_steps = steps_per_epoch * args.epochs
+        step_limit = min(args.max_steps or total_steps, total_steps)
+        step = 0
         for epoch in range(args.epochs):
             sampler.set_epoch(epoch)
             indices = list(sampler)
-            for start in range(0, len(indices), args.batch_size):
-                batch = [rows[i] for i in indices[start : start + args.batch_size]]
-                candidates = {
-                    key
-                    for row in batch
-                    for key in row["positive_keys"] + row["negative_keys"]
-                }
-                if any(not candidates.difference(row["positive_keys"]) for row in batch):
-                    raise ValueError(
-                        f"embedding epoch {epoch} rank {rank} microbatch {start // args.batch_size}: "
-                        "each query needs a non-positive candidate; add negatives or change batch-size"
-                    )
+            batches = [
+                indices[i : i + args.batch_size]
+                for i in range(0, len(indices), args.batch_size)
+            ]
+            for start in range(0, len(batches), args.gradient_accumulation):
+                group = batches[start : start + args.gradient_accumulation]
+                for offset, batch in enumerate(group):
+                    examples = [rows[i] for i in batch]
+                    candidates = {
+                        key
+                        for row in examples
+                        for key in row["positive_keys"] + row["negative_keys"]
+                    }
+                    if any(not candidates.difference(row["positive_keys"]) for row in examples):
+                        raise ValueError(
+                            f"embedding epoch {epoch} rank {rank} microbatch {start + offset}: "
+                            "each query needs a non-positive candidate; add negatives or change batch-size"
+                        )
+                step += 1
+                if step >= step_limit:
+                    break
+            if step >= step_limit:
+                break
 
 
 def main():

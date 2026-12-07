@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from threading import RLock
 
+import torch
 from peft import PeftModel
 from peft.tuners.lora import LoraLayer
 from safetensors import safe_open
@@ -57,13 +58,49 @@ class AdapterRuntime:
         return targets
 
     @staticmethod
-    def _check_incompatible(result):
-        missing = getattr(result, "missing_keys", [])
-        unexpected = getattr(result, "unexpected_keys", [])
+    def _check_incompatible(result, adapter_name, targets):
+        # PEFT 0.18 can report existing adapters as missing when a new name is
+        # a substring of unrelated key components (e.g. "e" in "weight").
+        prefixes = tuple(
+            f"base_model.model.{target}.lora_{side}.{adapter_name}."
+            for target in targets
+            for side in ("A", "B")
+        )
+        missing = [key for key in result.missing_keys if key.startswith(prefixes)]
+        unexpected = result.unexpected_keys
         if missing or unexpected:
             raise ValueError(
                 f"adapter load mismatch: missing={missing}, unexpected={unexpected}"
             )
+
+    @staticmethod
+    def _verify_loaded_adapter(peft, path, name, metadata):
+        base = peft.get_base_model()
+        targets = set(metadata["target_modules"])
+        attached = {
+            target: module
+            for target, module in base.named_modules()
+            if isinstance(module, LoraLayer)
+            and (name in module.lora_A or name in module.lora_B or name in module.r)
+        }
+        if set(attached) != targets or any(
+            name not in module.lora_A or name not in module.lora_B
+            for module in attached.values()
+        ):
+            raise ValueError(
+                f"adapter live target mismatch: expected={sorted(targets)}, "
+                f"attached={sorted(attached)}"
+            )
+        with safe_open(
+            Path(path) / "adapter_model.safetensors", framework="pt", device="cpu"
+        ) as weights:
+            for target, module in attached.items():
+                for side in ("A", "B"):
+                    live = getattr(module, f"lora_{side}")[name].weight
+                    key = f"base_model.model.{target}.lora_{side}.weight"
+                    saved = weights.get_tensor(key).to(device=live.device, dtype=live.dtype)
+                    if not torch.equal(live, saved):
+                        raise ValueError(f"adapter live tensor mismatch: {key}")
 
     def load_adapter(self, path, *, name, task):
         with self._lock:
@@ -74,7 +111,13 @@ class AdapterRuntime:
             metadata = adapter_metadata(path, task=task)
             targets = self._validate_weights(path, metadata)
             base = self.runtime.model
-            # Keep references, not copies of base tensors: PEFT injects modules in place.
+            # Metadata excludes base-mutating initializers. Snapshot module
+            # references so any partial PEFT injection can be fully undone.
+            modules = []
+            for target, module in base.named_modules():
+                if target:
+                    parent, _, child = target.rpartition(".")
+                    modules.append((base.get_submodule(parent), child, module))
             training = [(module, module.training) for module in base.modules()]
             gradients = [
                 (parameter, parameter.requires_grad) for parameter in base.parameters()
@@ -90,19 +133,18 @@ class AdapterRuntime:
                     peft = PeftModel.from_pretrained(
                         base, path, adapter_name=name, is_trainable=False
                     )
-                    self._check_incompatible(peft)
                 else:
                     peft = self.peft
                     result = peft.load_adapter(path, adapter_name=name, is_trainable=False)
-                    self._check_incompatible(result)
+                    self._check_incompatible(result, name, targets)
+                self._verify_loaded_adapter(peft, path, name, metadata)
                 peft.eval()
                 peft.requires_grad_(False)
             except Exception:
                 if self.peft is not None and name in self.peft.peft_config:
                     self.peft.delete_adapter(name)
-                for target, module in targets.items():
-                    parent, _, child = target.rpartition(".")
-                    setattr(base.get_submodule(parent), child, module)
+                for parent, child, module in modules:
+                    setattr(parent, child, module)
                 if self.peft is None:
                     if previous_config is None:
                         base.__dict__.pop("peft_config", None)

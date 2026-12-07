@@ -91,6 +91,32 @@ def adapter_metadata(directory, *, task=None):
         raise ValueError(
             "adapter target modules must be a nonempty list of language-block names"
         )
+    raw_config = json.loads((directory / "adapter_config.json").read_text(encoding="utf-8"))
+    if not isinstance(raw_config, dict):
+        raise ValueError("adapter config must be an object")
+    unsupported = (
+        "exclude_modules",
+        "layers_to_transform",
+        "layer_replication",
+        "rank_pattern",
+        "alpha_pattern",
+        "target_parameters",
+        "use_dora",
+        "use_rslora",
+        "use_qalora",
+        "loftq_config",
+    )
+    if any(
+        value is not None
+        and value is not False
+        and value not in ([], {}, "")
+        for field in unsupported
+        for value in (raw_config.get(field),)
+    ):
+        raise ValueError("only standard language-layer LoRA modifiers are supported")
+    initializer = raw_config.get("init_lora_weights", True)
+    if not (initializer is True or initializer is False or initializer == "gaussian"):
+        raise ValueError("only non-base-mutating LoRA initializers are supported")
     config = LoraConfig.from_pretrained(directory)
     if config.r != value.get("rank") or config.peft_type != "LORA":
         raise ValueError("adapter rank/config mismatch")

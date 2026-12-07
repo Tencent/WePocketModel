@@ -95,8 +95,8 @@ class TinyRuntime:
         return self.model(content)
 
 
-def make_adapter(directory, task="generate", strength=0.2, targets=None):
-    peft = adapters.attach_lora(TinyQwen(), rank=2, targets=targets)
+def make_adapter(directory, task="generate", strength=0.2, targets=None, model=None):
+    peft = adapters.attach_lora(model if model is not None else TinyQwen(), rank=2, targets=targets)
     with torch.no_grad():
         for name, value in peft.named_parameters():
             if "lora_A" in name:
@@ -331,6 +331,50 @@ class AdapterContracts(unittest.TestCase):
                 with patch.object(adapters.LoraConfig, "from_pretrained", return_value=SimpleNamespace(r=2, peft_type="LORA", target_modules=value, bias="none", modules_to_save=None)):
                     self.assertEqual(adapters.adapter_metadata(directory)["rank"], 2)
 
+    def test_metadata_rejects_unsupported_peft_modifiers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp) / "adapter"
+            make_adapter(directory)
+            config_path = directory / "adapter_config.json"
+            config = json.loads(config_path.read_text(encoding="utf-8"))
+            modifiers = {
+                "exclude_modules": [TARGET],
+                "layers_to_transform": [0],
+                "layer_replication": [[0, 1]],
+                "rank_pattern": {TARGET: 1},
+                "alpha_pattern": {TARGET: 8},
+                "target_parameters": [f"{TARGET}.weight"],
+                "use_dora": True,
+                "use_rslora": True,
+                "use_qalora": True,
+                "loftq_config": {"loftq_bits": 4},
+            }
+            for field, value in modifiers.items():
+                with self.subTest(field=field):
+                    write_json(config_path, {**config, field: value})
+                    with self.assertRaises(ValueError):
+                        adapters.adapter_metadata(directory)
+            with self.subTest(field="layers_to_transform_int_zero"):
+                write_json(config_path, {**config, "layers_to_transform": 0})
+                with self.assertRaises(ValueError):
+                    adapters.adapter_metadata(directory)
+
+    def test_metadata_allows_only_non_base_mutating_initializers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp) / "adapter"
+            make_adapter(directory)
+            config_path = directory / "adapter_config.json"
+            config = json.loads(config_path.read_text(encoding="utf-8"))
+            for initializer in ("pissa", "pissa_niter_4", "olora", "corda", "eva", "loftq", "orthogonal"):
+                with self.subTest(rejected=initializer):
+                    write_json(config_path, {**config, "init_lora_weights": initializer})
+                    with self.assertRaises(ValueError):
+                        adapters.adapter_metadata(directory)
+            for initializer in (True, False, "gaussian"):
+                with self.subTest(allowed=initializer):
+                    write_json(config_path, {**config, "init_lora_weights": initializer})
+                    self.assertEqual(adapters.adapter_metadata(directory)["rank"], 2)
+
     def test_metadata_task_rank_bias_mismatches(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp) / "adapter"
@@ -391,6 +435,80 @@ class RuntimeContracts(unittest.TestCase):
             self.wrapper.embed(self.input, lora="generate")
         with self.assertRaises(ValueError):
             self.wrapper.load_adapter(self.paths["generate"], name="generate", task="generate")
+
+    def test_substring_adapter_names_load_with_exact_outputs(self):
+        for name in ("e", "a", "weight", "o"):
+            with self.subTest(name=name):
+                base = TinyQwen().eval()
+                wrapper = AdapterRuntime(TinyRuntime(base))
+                original = base(self.input).detach().clone()
+                expected = {}
+                for adapter_name, path in (("good", self.paths["generate"]), (name, self.paths["generation"])):
+                    weights = load_file(path / "adapter_model.safetensors")
+                    a = weights[f"base_model.model.{TARGET}.lora_A.weight"]
+                    b = weights[f"base_model.model.{TARGET}.lora_B.weight"]
+                    expected[adapter_name] = original + F.linear(F.linear(self.input, a), b) * 2
+                    wrapper.load_adapter(path, name=adapter_name, task="generate")
+                    self.assertTrue(torch.equal(wrapper.generate(self.input, lora=adapter_name), expected[adapter_name]))
+                    self.assertTrue(torch.equal(wrapper.generate(self.input, lora=None), original))
+                self.assertFalse(torch.equal(expected["good"], expected[name]))
+                self.assertTrue(torch.equal(wrapper.generate(self.input, lora="good"), expected["good"]))
+                self.assertTrue(torch.equal(wrapper.generate(self.input, lora=None), original))
+
+    def test_base_mutating_initializers_rejected_without_changing_any_tensor(self):
+        path = self.paths["generation"]
+        config_path = path / "adapter_config.json"
+        metadata_path = path / "wepm_adapter.json"
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        weights_path = path / "adapter_model.safetensors"
+        original_weights = load_file(weights_path)
+        key_a = f"base_model.model.{TARGET}.lora_A.weight"
+        key_b = f"base_model.model.{TARGET}.lora_B.weight"
+        for initializer in ("pissa", "olora"):
+            for rank in (2, 5):
+                for already_loaded in (False, True):
+                    with self.subTest(initializer=initializer, rank=rank, already_loaded=already_loaded):
+                        base = TinyQwen().eval()
+                        wrapper = AdapterRuntime(TinyRuntime(base))
+                        original = wrapper.generate(self.input, lora=None).detach().clone()
+                        good = None
+                        if already_loaded:
+                            wrapper.load_adapter(self.paths["generate"], name="good", task="generate")
+                            good = wrapper.generate(self.input, lora="good").detach().clone()
+                        before = copy.deepcopy(base.state_dict())
+                        target = base.get_submodule(TARGET)
+                        linear = target.get_base_layer() if isinstance(target, LoraLayer) else target
+                        base_weight = linear.weight.detach().clone()
+                        write_json(config_path, {**config, "init_lora_weights": initializer, "r": rank})
+                        write_json(metadata_path, {**metadata, "rank": rank})
+                        save_file(
+                            original_weights if rank == 2 else {
+                                key_a: torch.full((rank, 4), 0.25),
+                                key_b: torch.full((4, rank), 0.8),
+                            },
+                            weights_path,
+                        )
+                        loader = (
+                            patch.object(wrapper.peft, "load_adapter", wraps=wrapper.peft.load_adapter)
+                            if already_loaded else patch("finetune.infer.runtime.PeftModel.from_pretrained", wraps=PeftModel.from_pretrained)
+                        )
+                        error = None
+                        with loader as load:
+                            try:
+                                wrapper.load_adapter(path, name="bad", task="generate")
+                            except Exception as exc:
+                                error = exc
+                            self.assertTrue(torch.equal(linear.weight, base_weight), "base weight mutated")
+                            self.assertTrue(torch.equal(wrapper.generate(self.input, lora=None), original))
+                            if already_loaded:
+                                self.assertTrue(torch.equal(wrapper.generate(self.input, lora="good"), good))
+                            self.assertEqual(set(base.state_dict()), set(before))
+                            for key, value in before.items():
+                                self.assertTrue(torch.equal(base.state_dict()[key], value), key)
+                            self.assertIsInstance(error, ValueError)
+                            load.assert_not_called()
+                        self.assertEqual(set(wrapper.adapters), {"good"} if already_loaded else set())
 
     def test_invalid_names_rejected_before_loading(self):
         for name in (None, "", "  \t", 3, []):
@@ -493,7 +611,7 @@ class RuntimeContracts(unittest.TestCase):
             def incompatible(*args, **kwargs):
                 load(*args, **kwargs)
                 result = SimpleNamespace(missing_keys=[], unexpected_keys=[])
-                setattr(result, field, ["bad.key"])
+                setattr(result, field, [f"base_model.model.{TARGET}.lora_A.bad.weight"])
                 return result
             with self.subTest(field=field), patch.object(self.wrapper.peft, "load_adapter", side_effect=incompatible):
                 with self.assertRaises(ValueError):
@@ -539,21 +657,101 @@ class RuntimeContracts(unittest.TestCase):
         self.assertEqual(set(self.wrapper.peft.peft_config), {"good"})
         self.wrapper.load_adapter(path, name="retry", task="embed")
 
-    def test_first_load_returned_incompatibility_rolls_back(self):
-        original_load = PeftModel.from_pretrained
+    def test_first_load_skipped_target_rolls_back(self):
+        extra = "model.language_model.layers.0.extra"
+        source = TinyQwen()
+        source.model.language_model.layers[0].extra = nn.Linear(4, 4, bias=False)
+        self.base.model.language_model.layers[0].extra = nn.Linear(4, 4, bias=False)
+        path = self.root / "excluded"
+        make_adapter(path, model=source)
+        metadata = adapters.adapter_metadata(path)
+        config_path = path / "adapter_config.json"
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+        write_json(config_path, {**config, "exclude_modules": [extra]})
         before = copy.deepcopy(self.base.state_dict())
         modules = dict(self.base.named_modules())
         flags = [p.requires_grad for p in self.base.parameters()]
-
-        def incompatible(*args, **kwargs):
-            peft = original_load(*args, **kwargs)
-            peft.unexpected_keys = ["bad.key"]
-            return peft
-
-        with patch("finetune.infer.runtime.PeftModel.from_pretrained", side_effect=incompatible):
-            with self.assertRaises(ValueError):
-                self.wrapper.load_adapter(self.paths["generate"], name="bad", task="generate")
+        # Bypass only metadata validation: real PEFT silently skips the declared
+        # target, and returns a PeftModel rather than _IncompatibleKeys.
+        with (
+            patch("finetune.infer.runtime.adapter_metadata", return_value=metadata),
+            patch("finetune.infer.runtime.PeftModel.from_pretrained", wraps=PeftModel.from_pretrained) as load,
+        ):
+            with self.assertRaisesRegex(ValueError, "adapter.*target"):
+                self.wrapper.load_adapter(path, name="bad", task="generate")
+            load.assert_called_once()
         self.assert_unmodified_first_failure(before, modules, flags)
+        write_json(config_path, config)
+        self.wrapper.load_adapter(path, name="retry", task="generate")
+
+    def test_live_adapter_tensor_mismatch_rolls_back_on_both_load_paths(self):
+        for already_loaded in (False, True):
+            for side in ("A", "B"):
+                with self.subTest(already_loaded=already_loaded, side=side):
+                    base = TinyQwen().eval()
+                    wrapper = AdapterRuntime(TinyRuntime(base))
+                    original = wrapper.generate(self.input).detach().clone()
+                    if already_loaded:
+                        wrapper.load_adapter(self.paths["generate"], name="good", task="generate")
+                        good = wrapper.generate(self.input, lora="good").detach().clone()
+                    before = copy.deepcopy(base.state_dict())
+                    load = wrapper.peft.load_adapter if already_loaded else PeftModel.from_pretrained
+
+                    def corrupt(*args, **kwargs):
+                        result = load(*args, **kwargs)
+                        layer = base.get_submodule(TARGET)
+                        with torch.no_grad():
+                            getattr(layer, f"lora_{side}")["bad"].weight.add_(1)
+                        return result
+
+                    loader = (
+                        patch.object(wrapper.peft, "load_adapter", side_effect=corrupt)
+                        if already_loaded else patch("finetune.infer.runtime.PeftModel.from_pretrained", side_effect=corrupt)
+                    )
+                    with loader, self.assertRaisesRegex(ValueError, "adapter.*tensor"):
+                        wrapper.load_adapter(self.paths["generation"], name="bad", task="generate")
+                    self.assertEqual(set(base.state_dict()), set(before))
+                    for key, value in before.items():
+                        self.assertTrue(torch.equal(base.state_dict()[key], value), key)
+                    self.assertTrue(torch.equal(wrapper.generate(self.input), original))
+                    if already_loaded:
+                        self.assertEqual(wrapper.peft.active_adapter, "good")
+                        self.assertTrue(torch.equal(wrapper.generate(self.input, lora="good"), good))
+                    else:
+                        self.assertIsNone(wrapper.peft)
+                        self.assertFalse(hasattr(base, "peft_config"))
+
+    def test_unexpected_live_target_rolls_back_on_both_load_paths(self):
+        path = self.paths["generation"]
+        metadata = adapters.adapter_metadata(path)
+        config_path = path / "adapter_config.json"
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+        extra = "model.language_model.layers.0.extra"
+        for already_loaded in (False, True):
+            with self.subTest(already_loaded=already_loaded):
+                base = TinyQwen().eval()
+                original_extra = nn.Linear(4, 4, bias=False)
+                base.model.language_model.layers[0].extra = original_extra
+                wrapper = AdapterRuntime(TinyRuntime(base))
+                original = wrapper.generate(self.input).detach().clone()
+                if already_loaded:
+                    wrapper.load_adapter(self.paths["generate"], name="good", task="generate")
+                    good = wrapper.generate(self.input, lora="good").detach().clone()
+                before = copy.deepcopy(base.state_dict())
+                write_json(config_path, {**config, "target_modules": [TARGET, extra]})
+                with patch("finetune.infer.runtime.adapter_metadata", return_value=metadata):
+                    with self.assertRaises(ValueError):
+                        wrapper.load_adapter(path, name="bad", task="generate")
+                self.assertIs(base.get_submodule(extra), original_extra)
+                self.assertEqual(set(base.state_dict()), set(before))
+                for key, value in before.items():
+                    self.assertTrue(torch.equal(base.state_dict()[key], value), key)
+                self.assertTrue(torch.equal(wrapper.generate(self.input), original))
+                if already_loaded:
+                    self.assertTrue(torch.equal(wrapper.generate(self.input, lora="good"), good))
+                else:
+                    self.assertIsNone(wrapper.peft)
+                    self.assertFalse(hasattr(base, "peft_config"))
 
     def test_concurrent_selection_holds_lock_for_entire_request(self):
         for task in ("generate", "generation"):
@@ -688,6 +886,23 @@ class CLIContracts(unittest.TestCase):
         for row in rows:
             row["negative_keys"] = ["explicit negative"]
         self.preflight(args, rows, 4)
+
+    def test_preflight_max_steps_skips_unreachable_singleton_tail(self):
+        args = self.args("embed", "--batch-size", "2", "--max-steps", "1")
+        rows = [{"positive_keys": [key], "negative_keys": []} for key in ("a", "b", "c")]
+        self.preflight(args, rows, 1)
+
+    def test_preflight_max_steps_reaches_singleton_tail(self):
+        args = self.args("embed", "--batch-size", "2", "--max-steps", "2")
+        rows = [{"positive_keys": [key], "negative_keys": []} for key in ("a", "b", "c")]
+        with self.assertRaisesRegex(ValueError, "epoch 0.*rank 0.*microbatch 1"):
+            self.preflight(args, rows, 1)
+
+    def test_preflight_accumulation_reaches_singleton_in_first_step(self):
+        args = self.args("embed", "--batch-size", "2", "--gradient-accumulation", "2", "--max-steps", "1")
+        rows = [{"positive_keys": [key], "negative_keys": []} for key in ("a", "b", "c")]
+        with self.assertRaisesRegex(ValueError, "epoch 0.*rank 0.*microbatch 1"):
+            self.preflight(args, rows, 1)
 
     def test_preflight_checks_each_query_rank_and_epoch(self):
         args = self.args("embed", "--batch-size", "2", "--epochs", "3")
