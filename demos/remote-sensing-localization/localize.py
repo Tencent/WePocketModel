@@ -176,7 +176,7 @@ class Localizer:
     ):
         progress = progress or (lambda fraction, message: None)
         if not instruction.strip():
-            raise ValueError("请输入定位指令。")
+            raise ValueError("Enter a localization instruction.")
         if use_lora and not self.lora_path:
             raise ValueError("No Embed LoRA was configured; select the base model.")
         started = time.monotonic()
@@ -188,27 +188,27 @@ class Localizer:
             original = ImageOps.exif_transpose(src).convert("RGB")
         width, height = original.size
         boxes = tile_boxes(width, height, sizes, overlap)
-        progress(0.01, "WePM 正在从指令中提取检索词")
+        progress(0.01, "Extracting the search target with WePM")
         prompt = (
             "Extract the visual search target from the user instruction for an aerial image. "
             'Return ONLY JSON with "keyword" (the target in the user language) and '
             '"query" (one short English aerial-image description of that target). '
             "Preserve requested attributes, but do not invent attributes or locations. "
-            "Do not answer the instruction. Example: 帮我找到机场 -> "
-            '{"keyword":"机场","query":"an airport"}.\nUser instruction: ' + instruction
+            "Do not answer the instruction. Example: Find the airport -> "
+            '{"keyword":"airport","query":"an airport"}.\nUser instruction: ' + instruction
         )
         generated = self.runtime.generate(
             [{"type": "text", "text": prompt}], max_new_tokens=128, lora=None
         )
         extracted = parse_keyword(generated["text"])
-        progress(0.03, f"检索词：{extracted['keyword']} · {extracted['query']}")
+        progress(0.03, f"Target: {extracted['keyword']} · {extracted['query']}")
         adapter = "remote_sensing" if use_lora else None
         query = self.encode(extracted["query"], adapter)
         key = (digest, tuple(sizes), overlap, adapter)
         cached = self.cache is not None and self.cache[0] == key
         if cached:
             vectors = self.cache[1]
-            progress(0.92, f"复用 {len(boxes)} 个图块的向量，计算相似度")
+            progress(0.92, f"Reusing {len(boxes)} tile embeddings to compute similarity")
         else:
             vectors = self.encode_tiles(
                 original,
@@ -216,7 +216,7 @@ class Localizer:
                 adapter,
                 lambda count, total: progress(
                     0.05 + 0.85 * count / total,
-                    f"图块向量 {count} / {total} · 检索词：{extracted['keyword']}",
+                    f"Tile embeddings {count} / {total} · Target: {extracted['keyword']}",
                 ),
             )
             self.cache = (key, vectors)
@@ -270,7 +270,7 @@ class Localizer:
         (output / "result.json").write_text(
             json.dumps(result, ensure_ascii=False, indent=2) + "\n"
         )
-        progress(1.0, "热力图已生成")
+        progress(1.0, "Heatmap ready")
         return result
 
 
@@ -279,7 +279,7 @@ def main():
     parser.add_argument("--model", required=True)
     parser.add_argument("--lora")
     parser.add_argument("--image", required=True)
-    parser.add_argument("--instruction", default="帮我找到桥")
+    parser.add_argument("--instruction", default="Find the bridge")
     parser.add_argument("--output", required=True)
     parser.add_argument("--device", default="cuda:0")
     parser.add_argument("--tile-sizes", default="256,512,768")

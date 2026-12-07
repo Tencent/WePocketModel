@@ -43,7 +43,7 @@ def main():
     Image.MAX_IMAGE_PIXELS = 120_000_000
     uploads = {}
     result_dirs = {}
-    state = {"status": "idle", "progress": 0, "message": "上传遥感图像开始定位"}
+    state = {"status": "idle", "progress": 0, "message": "Upload an aerial image to get started"}
     lock = threading.RLock()
     last_action = time.monotonic()
     runner = None
@@ -53,9 +53,9 @@ def main():
         with Image.open(path) as im:
             width, height = im.size
             if width * height > Image.MAX_IMAGE_PIXELS or min(width, height) < 16:
-                raise ValueError("图片尺寸须至少 16×16，且不超过 1.2 亿像素。")
+                raise ValueError("Images must be at least 16 × 16 pixels and no larger than 120 megapixels.")
             if im.format not in {"JPEG", "PNG", "TIFF", "WEBP"}:
-                raise ValueError("请上传 JPEG、PNG、TIFF 或 WebP 图片。")
+                raise ValueError("Upload a JPEG, PNG, TIFF or WebP image.")
             fmt = im.format
         ident = uuid.uuid4().hex
         uploads[ident] = {
@@ -81,7 +81,7 @@ def main():
         nonlocal runner, last_action
         try:
             if runner is None:
-                progress(0, "正在加载 WePM 底座和 Embed 适配器")
+                progress(0, "Loading the WePM base model and Embed adapter")
                 runner = Localizer(
                     args.model, args.lora, args.device, args.tile_batch_size
                 )
@@ -186,7 +186,7 @@ def main():
                 length = int(self.headers.get("Content-Length", "0"))
                 if path == "/api/upload":
                     if not 0 < length <= 256 * 1024**2:
-                        raise ValueError("上传文件须小于 256 MB。")
+                        raise ValueError("Upload a file no larger than 256 MB.")
                     last_action = time.monotonic()
                     file = args.output / f"upload-{uuid.uuid4().hex}"
                     remaining = length
@@ -194,7 +194,7 @@ def main():
                         while remaining:
                             block = self.rfile.read(min(1024 * 1024, remaining))
                             if not block:
-                                raise ValueError("上传未完成，请重试。")
+                                raise ValueError("Upload incomplete. Please try again.")
                             stream.write(block)
                             remaining -= len(block)
                     return self.json_response(register_image(file))
@@ -204,15 +204,15 @@ def main():
                     raise ValueError("Invalid request size")
                 payload = json.loads(self.rfile.read(length))
                 if payload.get("image") not in uploads:
-                    raise ValueError("请先选择图片。")
+                    raise ValueError("Select an image first.")
                 if (
                     not isinstance(payload.get("instruction"), str)
                     or not 0 < len(payload["instruction"].strip()) <= 1000
                 ):
-                    raise ValueError("请输入 1–1000 字的定位指令。")
+                    raise ValueError("Enter a localization instruction of 1–1000 characters.")
                 payload["use_lora"] = bool(payload.get("use_lora"))
                 if payload["use_lora"] and not args.lora:
-                    raise ValueError("当前服务未配置 LoRA。")
+                    raise ValueError("No LoRA adapter is configured for this service.")
                 payload["sizes"] = tuple(
                     int(n.strip())
                     for n in str(payload.get("sizes", "256,512,768")).split(",")
@@ -224,19 +224,19 @@ def main():
                     or not 0 <= payload["overlap"] <= 0.75
                 ):
                     raise ValueError(
-                        "切块尺寸为 128–2048，最多 5 个尺度；重叠率为 0–0.75。"
+                        "Use up to 5 tile sizes between 128 and 2048 pixels, with overlap from 0 to 0.75."
                     )
                 with lock:
                     if state["status"] == "running":
                         return self.json_response(
-                            {"error": "已有定位任务运行中，请等待完成。"}, 409
+                            {"error": "A localization request is already running. Wait for it to finish."}, 409
                         )
                     state.clear()
                     selected = uploads[payload["image"]]
                     state.update(
                         status="running",
                         progress=0,
-                        message="准备定位",
+                        message="Preparing localization",
                         image={
                             "id": payload["image"],
                             "width": selected["width"],

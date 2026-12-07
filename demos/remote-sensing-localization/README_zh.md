@@ -4,6 +4,10 @@
 
 上传高分辨率遥感图像，输入 **“帮我找到桥”**，由 WePM 提取检索词，计算重叠图块与文本的向量相似度，并融合为热力图。关键词生成使用原始底座；检索可选择原始底座或任务专用的 Embed LoRA，共享同一个常驻模型。
 
+![完整英文界面与桥梁定位结果](docs/bridge-localization.jpg)
+
+截图展示此前保存的 WePM 1.0 2B + RSITMD Embed LoRA CPU 运行结果，原始指令为“帮我找到桥”。英文 README 提供完整的 2B CPU 启动命令。
+
 ## 安装
 
 所有命令从仓库根目录执行。Demo 复用现有 Transformers 推理和 PEFT 适配器功能，无需额外 Web 框架。目前不支持 GGUF、MLX 的适配器推理。
@@ -26,7 +30,7 @@ export RUN="$HOME/wepm-localization-runs/run-001"
 
 ## 训练 Embed LoRA
 
-从 [RSITMD 项目](https://github.com/xiaoyuan1996/AMFMN/tree/master/RSITMD) 获取 `RSITMD.zip`。本独立演示使用全部 **4,743 张图像和 23,715 条描述，包括原始 train/test 划分**，不作为独立测试集上的检索评测。转换时保留每条描述；相同描述对应的所有图像都标为正样本，同一 batch 内其他非正样本图像作为负样本。
+从 [RSITMD 项目](https://github.com/xiaoyuan1996/AMFMN/tree/master/RSITMD) 获取 `RSITMD.zip`。本独立演示使用全部 **4,743 张图像和 23,715 条描述，包括原始 train/test 划分**。转换时保留每条描述；相同描述对应的所有图像都标为正样本，同一 batch 内其他非正样本图像作为负样本。
 
 ```bash
 python demos/remote-sensing-localization/prepare_rsitmd.py \
@@ -45,14 +49,14 @@ export LORA="$RUN/train/adapter"
 
 ## 打开浏览器界面
 
-准备一张本地遥感图像，例如包含桥梁的高分辨率场景图，通过 `--example` 预加载，也可以在页面中上传。示例图不随代码分发，来源说明见下方[文件与来源](#文件与来源)。
+目录内提供一张 3000 × 3000 的桥梁场景图 [`assets/bridge.jpg`](assets/bridge.jpg)，通过 `--example` 预加载，也可以在页面中上传自己的图像。
 
 `LORA` 指向仓库外的适配器目录，包含 `adapter_model.safetensors`、`adapter_config.json` 和 `wepm_adapter.json`；可以使用上一节的训练结果，也可以指定已有适配器。模型权重、LoRA、训练数据和运行输出均单独保存在仓库外。
 
 ```bash
 # 已有适配器时设置；若刚执行上一节训练，保留已有的 LORA 即可。
 export LORA="${LORA:-/path/to/rsitmd-4b-adapter}"
-export IMAGE=/path/to/aerial-image.jpg
+export IMAGE=demos/remote-sensing-localization/assets/bridge.jpg
 
 CUDA_VISIBLE_DEVICES=0 python demos/remote-sensing-localization/app.py \
   --model "$BASE" --lora "$LORA" --example "$IMAGE" \
@@ -67,12 +71,12 @@ ssh -N -L 8770:127.0.0.1:8770 your-server
 
 1. 上传自己的 JPEG、PNG、TIFF、WebP 图片，或使用通过 `--example` 自动载入的图像。
 2. 输入“帮我找到桥”或“Find the bridge”等定位指令。
-3. 选择“遥感 LoRA”或“原始底座”，点击“开始定位”。
+3. 选择 **RS LoRA** 或 **Base model**，点击 **Start localization**。
 4. 查看检索词、英文描述、原图、热力图和叠加图；可下载热力图及图块坐标、余弦分数。
 
 省略 `--example` 即自行上传图像；省略 `--lora` 时只使用底座。服务仅监听本机地址，默认闲置 30 分钟后退出，运行中的请求会先执行完毕。可通过 `--idle-timeout` 调整闲置时长，单位为秒。
 
-以桥梁场景图和“帮我找到桥”为例，预期输出包括与桥相关的检索词、`a bridge` 等英文描述和融合后的热力图。3000 × 3000 图像在默认切块设置下产生 **699 个图块**。理想效果是在桥梁附近出现暖色区域；这是语义定位，不保证目标检测结果。若小图只产生一个图块，热力图将为均匀颜色，仅适合快速检查流程。
+以桥梁场景图和“帮我找到桥”为例，预期输出包括与桥相关的检索词、`a bridge` 等英文描述和融合后的热力图。3000 × 3000 图像在默认切块设置下产生 **699 个图块**。理想效果是在桥梁附近出现暖色区域；若小图只产生一个图块，热力图将为均匀颜色，仅适合快速检查流程。
 
 ### 从 4B 切换到 2B
 
@@ -100,11 +104,11 @@ CUDA_VISIBLE_DEVICES=0 python demos/remote-sensing-localization/localize.py \
 - **Embed：** 在原图分辨率下按 256、512、768 像素切块，重叠率为 50%，覆盖完整边缘。图块与文本启用相同的适配器选择，使用模型完整维度的归一化向量。
 - **可视化：** 在预览网格上平均重叠图块的分数，将当前图内的分数范围映射为蓝、青、黄、红，并叠加原图。预览最长边为 2048 像素；JSON 中的坐标对应经过 EXIF 方向校正的完整原图。
 
-最近一张图的图块向量会缓存，用于重复检索；更换图片、切块设置或适配器选择会重新编码。颜色表示相对语义相似度，**不是检测概率**。每次运行分别归一化，不能仅凭颜色深浅比较底座与 LoRA 的优劣，也不输出精确检测框或物体掩码。
+最近一张图的图块向量会缓存，用于重复检索；更换图片、切块设置或适配器选择会重新编码。颜色表示当前图内的相对语义相似度。
 
 编码时将等长图块序列组成 batch 送入语言骨干，保留 WePM 原有的逐图预处理和各图块独立的位置编码。两个启动入口均支持 `--tile-batch-size`（默认 8）；可设为 16 增大批量，或设为 1 降低显存占用。首次检索需要编码所有图块，同一张图仅更换指令时会复用图块向量。
 
-## 文件与来源
+## 文件
 
 ```text
 remote-sensing-localization/
@@ -112,12 +116,12 @@ remote-sensing-localization/
 ├── index.html          # 浏览器界面
 ├── localize.py         # WePM 检索与热力图融合
 ├── prepare_rsitmd.py   # 原始 RSITMD 压缩包转 Embed JSONL
+├── assets/bridge.jpg   # 桥梁示例图
+├── docs/bridge-localization.jpg  # 完整英文界面与实际运行结果
 ├── README.md
 └── README_zh.md
 ```
 
 Demo 代码采用仓库的 [Apache-2.0 许可证](../../LICENSE)。多尺度定位方法参考 [SemanticLocalizationMetrics](https://github.com/xiaoyuan1996/SemanticLocalizationMetrics)（代码采用 MIT 许可证），未复制或依赖其模型实现与权重。
 
-开发时使用的桥梁场景图为参考项目 `SLM_testimgs.zip` 中的 `13.jpg`。发布方注明图像来自 Google Earth，未提供独立的图像再分发许可证；参考代码的 MIT 许可证不作为图像授权，因此本次公开代码不包含该图。运行时请提供具有使用许可的本地图像。RSITMD 数据单独获取，沿用发布方条款。
-
-本目录只提交 Demo 代码和说明。底座、LoRA、完整训练数据、日志及生成结果保存在仓库外，不随代码提交。
+本目录提交 Demo 代码、说明、示例图和文档截图。底座、LoRA、完整训练数据、日志及其他生成结果保存在仓库外，不随代码提交。
