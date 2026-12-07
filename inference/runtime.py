@@ -37,7 +37,10 @@ def prepare_content(content, prepare_image):
                 raise ValueError("text content must be nonempty")
             processor_content.append({"type": "text", "text": text})
         elif item_type == "image":
-            source = item.get("path", item.get("bytes"))
+            path, blob = item.get("path"), item.get("bytes")
+            if path is not None and blob is not None:
+                raise ValueError("image content requires either path or bytes, not both")
+            source = path if path is not None else blob
             if source is None:
                 raise ValueError("image content requires path or bytes")
             if (
@@ -100,8 +103,10 @@ class WePMRuntime:
 
     def _stop_token_ids(self) -> set[int]:
         stop_ids = set()
+        text_config = self.config.get("text_config")
         for value in (
             self.config.get("eos_token_id"),
+            text_config.get("eos_token_id") if isinstance(text_config, dict) else None,
             self.processor.tokenizer.eos_token_id,
         ):
             if isinstance(value, list):
@@ -165,9 +170,13 @@ class WePMRuntime:
         """Reserve exactly min(native length, MGVB budget) placeholders per image."""
         merge = self.config["vision_config"]["spatial_merge_size"]
         image_id = self.config["image_token_id"]
+        if torch.any(grids[:, 1:] % merge != 0):
+            raise ValueError("image grid height and width must be divisible by merge size")
         native_lengths = (grids.prod(-1) // merge**2).tolist()
         compact_lengths = [min(int(n), self.mgvb.token_budget) for n in native_lengths]
         indices = torch.nonzero(ids[0] == image_id).flatten()
+        if indices.numel() != sum(native_lengths):
+            raise ValueError("image grid/placeholder count mismatch")
         spans = torch.split(indices, [int(n) for n in native_lengths])
         keep = torch.ones(ids.shape[1], dtype=torch.bool, device=self.device)
         for span, count in zip(spans, compact_lengths, strict=True):
@@ -286,6 +295,14 @@ class WePMRuntime:
     @torch.inference_mode()
     def embed(self, content, *, dims=None):
         """Return normalized embedding vectors at the requested MRL dimensions."""
+        allowed = set(self.config["unimodel_embedding_mrl_dims"])
+        if dims is None:
+            dims = self.config["unimodel_embedding_mrl_dims"]
+        if not dims or any(
+            isinstance(d, bool) or not isinstance(d, int) or d not in allowed
+            for d in dims
+        ):
+            raise ValueError(f"dimensions must be chosen from {sorted(allowed)}")
         start = time.monotonic()
         _, embeddings, positions, metadata = self._prepare_inputs(
             content, task="embedding"
@@ -293,12 +310,10 @@ class WePMRuntime:
         hidden = self._last_hidden(embeddings, positions)
         # Training projects in the model dtype before FP32 L2 normalization.
         projected = F.linear(hidden, self.head).float()
-        if not torch.isfinite(projected).all() or projected.norm() == 0:
+        if not torch.isfinite(projected).all() or any(
+            projected[:, :dim].norm() == 0 for dim in dims
+        ):
             raise ValueError("nonfinite or zero embedding")
-        dims = dims or self.config["unimodel_embedding_mrl_dims"]
-        allowed = set(self.config["unimodel_embedding_mrl_dims"])
-        if any(d not in allowed for d in dims):
-            raise ValueError(f"dimensions must be chosen from {sorted(allowed)}")
         vectors = {
             str(dim): F.normalize(projected[:, :dim], dim=-1)[0].cpu().tolist()
             for dim in dims
@@ -321,7 +336,8 @@ class WePMRuntime:
         wire_images = protocol.request_images(request)
         if images and wire_images:
             raise ValueError("use either local --image inputs or JSON image data URLs")
-        if len(images) > 8 or sum(map(len, wire_images)) > 64 * 1024 * 1024:
+        image_bytes = sum(len(image) for image in images if isinstance(image, bytes))
+        if len(images) > 8 or image_bytes + sum(map(len, wire_images)) > 64 * 1024 * 1024:
             raise ValueError(
                 "decision supports at most eight images and 64 MiB of image bytes"
             )
@@ -363,7 +379,10 @@ class UniModelTransformers(WePMRuntime):
         *,
         min_free_gib=None,
         trust_model_code=False,
+        dtype=None,
     ):
+        if dtype is not None and not isinstance(dtype, torch.dtype):
+            raise ValueError("dtype must be a torch.dtype")
         path = Path(model_dir).expanduser()
         checkpoint = WePMCheckpoint(
             path if path.is_dir() else resolve_model_path(model_dir)
@@ -390,7 +409,9 @@ class UniModelTransformers(WePMRuntime):
             wait_for_gpu(self.device, min_free_gib)
         # FP32 also works on CPUs without native BF16 instructions. CUDA keeps
         # the BF16 path used by training and the verified NVIDIA example.
-        self.dtype = torch.float32 if self.device.type == "cpu" else torch.bfloat16
+        if dtype is None:
+            dtype = torch.float32 if self.device.type == "cpu" else torch.bfloat16
+        self.dtype = dtype
         with checkpoint.backbone_directory() as backbone_dir:
             self.model, loading_info = Qwen3_5ForConditionalGeneration.from_pretrained(
                 backbone_dir,
@@ -444,7 +465,11 @@ class UniModelTransformers(WePMRuntime):
     @torch.inference_mode()
     def generate(self, content, max_new_tokens=64):
         """Greedy generation using the Transformers text model's native cache."""
-        if not 0 < max_new_tokens <= 512:
+        if (
+            isinstance(max_new_tokens, bool)
+            or not isinstance(max_new_tokens, int)
+            or not 1 <= max_new_tokens <= 512
+        ):
             raise ValueError("max_new_tokens must be in [1, 512]")
         start = time.monotonic()
         ids, embeddings, positions, metadata = self._prepare_inputs(

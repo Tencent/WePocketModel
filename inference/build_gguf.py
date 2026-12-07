@@ -18,6 +18,8 @@ def source_revision(source):
     marker = source / "SOURCE_COMMIT"
     if marker.is_file() and not (source / ".git").exists():
         return marker.read_text().strip()
+    if not shutil.which("git"):
+        raise FileNotFoundError("git is required to inspect llama.cpp source")
     return subprocess.check_output(
         ["git", "-C", source, "rev-parse", "HEAD"], text=True
     ).strip()
@@ -25,6 +27,8 @@ def source_revision(source):
 
 def fetch_source(path):
     if not path.exists():
+        if not shutil.which("git"):
+            raise FileNotFoundError("git is required to fetch llama.cpp source")
         with TemporaryDirectory(dir=path.parent, prefix=".llama-fetch-") as tmp:
             checkout = Path(tmp) / "llama.cpp"
             subprocess.run(["git", "init", "-q", checkout], check=True)
@@ -62,12 +66,18 @@ def main():
         parser.error("CMake 3.20 or later is required")
     cache = args.cache.expanduser().resolve() / LLAMA_CPP_COMMIT
     cache.mkdir(parents=True, exist_ok=True)
-    source = (
-        args.llama_source.expanduser().resolve()
-        if args.llama_source
-        else fetch_source(cache / "llama.cpp")
-    )
-    if source_revision(source) != LLAMA_CPP_COMMIT:
+    try:
+        source = (
+            args.llama_source.expanduser().resolve()
+            if args.llama_source
+            else fetch_source(cache / "llama.cpp")
+        )
+        if not source.is_dir():
+            parser.error(f"llama.cpp source directory not found: {source}")
+        revision = source_revision(source)
+    except (OSError, subprocess.CalledProcessError) as exc:
+        parser.error(f"cannot use llama.cpp source: {exc}")
+    if revision != LLAMA_CPP_COMMIT:
         parser.error(f"llama.cpp source must match {LLAMA_CPP_COMMIT}")
     build = cache / "native-build"
     subprocess.run(
