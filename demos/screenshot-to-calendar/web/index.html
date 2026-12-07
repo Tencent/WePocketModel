@@ -5,7 +5,9 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Screenshot2Calendar · WePM</title>
     <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/calendar.css" />
     <script src="/app.js" defer></script>
+    <script src="/calendar.js" type="module"></script>
   </head>
   <body>
     <header class="masthead">
@@ -18,180 +20,262 @@
       <span class="local-badge" id="runtime-status">本地运行</span>
     </header>
     <main>
-      <div class="intro">
-        <p class="eyebrow">截图 → 核对 → 日历</p>
-        <h1>把通知里的时间，<br />放进你的日历。</h1>
-        <p class="intro-copy">
-          上传、拖入或粘贴截图，识别出的活动信息可直接编辑并导出。
-        </p>
-      </div>
-      <div class="workspace">
-        <section
-          class="source-panel"
-          id="source-panel"
-          aria-labelledby="source-title"
-        >
-          <div class="panel-heading">
-            <h2 id="source-title">原始图片</h2>
-            <span>PNG / JPEG / WebP · ≤ 8 MiB</span>
+      <nav class="view-tabs" aria-label="工作区">
+        <button id="calendar-tab" type="button" aria-pressed="true">
+          我的日历
+        </button>
+        <button id="screenshot-tab" type="button" aria-pressed="false">
+          从截图添加
+        </button>
+      </nav>
+      <section id="calendar-view" aria-labelledby="calendar-heading">
+        <div class="calendar-toolbar">
+          <div>
+            <p class="eyebrow">MY CALENDAR</p>
+            <h1 id="calendar-heading">我的日历</h1>
           </div>
-          <label class="file-button" for="image"
-            >选择截图<input
-              id="image"
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-          /></label>
-          <div class="capture-actions">
-            <button id="capture-image" type="button" class="secondary">
-              截图识别
+          <div class="calendar-actions">
+            <button id="calendar-backup" class="secondary" type="button">
+              备份 JSON
             </button>
-            <button id="paste-image" type="button" class="secondary">
-              粘贴截图
-            </button>
+            <button id="calendar-new" type="button">＋ 新建日程</button>
           </div>
-          <p class="input-hint">
-            也可拖入图片，或用系统截图工具截图后按 Ctrl+V 粘贴识别。
-          </p>
-          <div class="samples">
-            <span>先试试示例</span
-            ><button type="button" data-sample="lecture">讲座通知</button
-            ><button type="button" data-sample="window">活动区间</button
-            ><button type="button" data-sample="incomplete">信息不全</button>
-            <button type="button" data-sample="date-only">只有日期</button>
-            <button type="button" data-sample="abbreviated-range">
-              省略年份区间
-            </button>
-          </div>
-          <div class="image-stage" id="image-stage">
-            <div id="placeholder">
-              <span class="paper-mark" aria-hidden="true">▤</span>
-              <p>将图片拖到这里，或选择截图</p>
-              <small>核对时可点击图片放大</small>
-            </div>
-            <button type="button" id="zoom" hidden aria-label="放大原始图片">
-              <img id="preview" alt="选中的活动截图" />
-            </button>
-          </div>
-          <div class="source-footer">
-            <span id="file-name">尚未选择图片</span
-            ><button id="extract" type="button" disabled>识别截图</button>
-          </div>
-          <p id="status" role="status" aria-live="polite">
-            选择图片后开始识别。图片不会保存到服务器磁盘。
-          </p>
-        </section>
-        <section class="draft-panel" aria-labelledby="draft-title">
-          <div class="panel-heading">
-            <h2 id="draft-title">日程草稿</h2>
-            <span class="draft-badge">可直接编辑</span>
-          </div>
-          <div id="warnings" role="status">
-            <p class="empty-note">
-              识别后将在这里提示缺失信息。请始终对照原图检查。
-            </p>
-          </div>
-          <details id="evidence">
-            <summary>查看图片里的时间与识别原文</summary>
-            <dl>
-              <dt>活动开始原文</dt>
-              <dd id="source-start">—</dd>
-              <dt>活动结束原文</dt>
-              <dd id="source-end">—</dd>
-              <dt>活动时间原文</dt>
-              <dd id="source-period">—</dd>
-              <dt>报名时间原文</dt>
-              <dd id="registration">—</dd>
-            </dl>
-            <pre id="raw-text">尚无识别结果</pre>
-          </details>
-          <form id="event-form">
-            <fieldset id="fields" disabled>
-              <label
-                >活动名称 <span class="required">必填</span
-                ><input
-                  id="title"
-                  name="title"
-                  required
-                  maxlength="300"
-                  autocomplete="off"
-              /></label>
-              <label
-                >地点<input
-                  id="location"
-                  name="location"
-                  maxlength="1000"
-                  placeholder="可补充具体地址或房间"
-              /></label>
-              <div class="time-block">
-                <p class="field-intro">
-                  活动时间 <span>已识别的时间会直接填入，可在这里修改。</span>
-                </p>
-                <label class="all-day-control"
-                  ><input id="all-day" type="checkbox" />全天</label
-                >
-                <div class="time-grid">
-                  <label
-                    >开始<input
-                      id="start"
-                      name="start"
-                      type="datetime-local"
-                      step="1"
-                      required /></label
-                  ><label
-                    ><span id="end-label">结束</span
-                    ><input
-                      id="end"
-                      name="end"
-                      type="datetime-local"
-                      step="1"
-                      required
-                  /></label>
-                </div>
-              </div>
-              <div id="timezone-group">
-                <label
-                  >UTC 时区偏移<input
-                    id="utc-offset"
-                    name="utc_offset"
-                    value="+08:00"
-                    required
-                    pattern="[+-][0-9]{2}:[0-9]{2}"
-                    maxlength="6"
-                    aria-describedby="timezone-help"
-                /></label>
-                <p id="timezone-help" class="field-help">
-                  中国标准时间为
-                  +08:00。请填写活动当天的偏移，夏令时需自行调整。
-                </p>
-              </div>
-              <label
-                >备注<textarea
-                  id="notes"
-                  name="notes"
-                  rows="2"
-                  maxlength="6000"
-                  placeholder="可补充参与方式、报名要求等"
-                ></textarea>
-              </label>
-              <div class="exports">
-                <button type="submit" id="export-ics" disabled>
-                  下载日历 .ics</button
-                ><button
-                  type="button"
-                  id="export-json"
+        </div>
+        <div class="calendar-shell">
+          <section class="month-panel" aria-labelledby="month-heading">
+            <div class="month-toolbar">
+              <h2 id="month-heading" aria-live="polite"></h2>
+              <div class="month-navigation">
+                <button
+                  id="month-prev"
                   class="secondary"
-                  disabled
+                  type="button"
+                  aria-label="上个月"
                 >
-                  导出 JSON
+                  ‹
+                </button>
+                <button id="month-today" class="secondary" type="button">
+                  今天
+                </button>
+                <button
+                  id="month-next"
+                  class="secondary"
+                  type="button"
+                  aria-label="下个月"
+                >
+                  ›
                 </button>
               </div>
-            </fieldset>
-          </form>
-          <p id="export-status" role="status" aria-live="polite"></p>
-          <p class="privacy-note">
-            下载后可自行导入日历。JSON 可供其他应用读取。
+            </div>
+            <div class="weekdays" aria-hidden="true">
+              <span>一</span><span>二</span><span>三</span><span>四</span
+              ><span>五</span><span>六</span><span>日</span>
+            </div>
+            <div id="month-grid" class="month-grid" aria-label="月历日期"></div>
+          </section>
+          <aside class="day-panel" aria-labelledby="day-heading">
+            <p class="eyebrow">当天日程</p>
+            <h2 id="day-heading"></h2>
+            <p id="day-count" class="field-help"></p>
+            <button id="day-new" class="secondary" type="button">
+              ＋ 为这一天添加
+            </button>
+            <div id="day-agenda"></div>
+          </aside>
+        </div>
+        <div class="calendar-bottom">
+          <p id="calendar-status" role="status" aria-live="polite">
+            正在读取本地日历…
           </p>
-        </section>
+          <button id="calendar-refresh" class="text-button" type="button">
+            刷新
+          </button>
+        </div>
+        <p class="calendar-privacy">
+          仅保存在本机 · 不保存上传图片 · 日历以当前浏览器时区显示<span
+            id="calendar-zone"
+          ></span>
+        </p>
+      </section>
+      <div id="screenshot-view" hidden>
+        <div class="intro">
+          <p class="eyebrow">截图 → 核对 → 日历</p>
+          <h1>把通知里的时间，<br />放进你的日历。</h1>
+          <p class="intro-copy">
+            上传、拖入或粘贴截图，识别出的活动信息可直接编辑并导出。
+          </p>
+        </div>
+        <div class="workspace">
+          <section
+            class="source-panel"
+            id="source-panel"
+            aria-labelledby="source-title"
+          >
+            <div class="panel-heading">
+              <h2 id="source-title">原始图片</h2>
+              <span>PNG / JPEG / WebP · ≤ 8 MiB</span>
+            </div>
+            <label class="file-button" for="image"
+              >选择截图<input
+                id="image"
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+            /></label>
+            <div class="capture-actions">
+              <button id="capture-image" type="button" class="secondary">
+                截图识别
+              </button>
+              <button id="paste-image" type="button" class="secondary">
+                粘贴截图
+              </button>
+            </div>
+            <p class="input-hint">
+              也可拖入图片，或用系统截图工具截图后按 Ctrl+V 粘贴识别。
+            </p>
+            <div class="samples">
+              <span>先试试示例</span
+              ><button type="button" data-sample="lecture">讲座通知</button
+              ><button type="button" data-sample="window">活动区间</button
+              ><button type="button" data-sample="incomplete">信息不全</button>
+              <button type="button" data-sample="date-only">只有日期</button>
+              <button type="button" data-sample="abbreviated-range">
+                省略年份区间
+              </button>
+            </div>
+            <div class="image-stage" id="image-stage">
+              <div id="placeholder">
+                <span class="paper-mark" aria-hidden="true">▤</span>
+                <p>将图片拖到这里，或选择截图</p>
+                <small>核对时可点击图片放大</small>
+              </div>
+              <button type="button" id="zoom" hidden aria-label="放大原始图片">
+                <img id="preview" alt="选中的活动截图" />
+              </button>
+            </div>
+            <div class="source-footer">
+              <span id="file-name">尚未选择图片</span
+              ><button id="extract" type="button" disabled>识别截图</button>
+            </div>
+            <p id="status" role="status" aria-live="polite">
+              选择图片后开始识别。图片不会保存到服务器磁盘。
+            </p>
+          </section>
+          <section class="draft-panel" aria-labelledby="draft-title">
+            <div class="panel-heading">
+              <h2 id="draft-title">日程草稿</h2>
+              <span class="draft-badge">可直接编辑</span>
+            </div>
+            <div id="warnings" role="status">
+              <p class="empty-note">
+                识别后将在这里提示缺失信息。请始终对照原图检查。
+              </p>
+            </div>
+            <details id="evidence">
+              <summary>查看图片里的时间与识别原文</summary>
+              <dl>
+                <dt>活动开始原文</dt>
+                <dd id="source-start">—</dd>
+                <dt>活动结束原文</dt>
+                <dd id="source-end">—</dd>
+                <dt>活动时间原文</dt>
+                <dd id="source-period">—</dd>
+                <dt>报名时间原文</dt>
+                <dd id="registration">—</dd>
+              </dl>
+              <pre id="raw-text">尚无识别结果</pre>
+            </details>
+            <form id="event-form">
+              <fieldset id="fields" disabled>
+                <label
+                  >活动名称 <span class="required">必填</span
+                  ><input
+                    id="title"
+                    name="title"
+                    required
+                    maxlength="300"
+                    autocomplete="off"
+                /></label>
+                <label
+                  >地点<input
+                    id="location"
+                    name="location"
+                    maxlength="1000"
+                    placeholder="可补充具体地址或房间"
+                /></label>
+                <div class="time-block">
+                  <p class="field-intro">
+                    活动时间 <span>已识别的时间会直接填入，可在这里修改。</span>
+                  </p>
+                  <label class="all-day-control"
+                    ><input id="all-day" type="checkbox" />全天</label
+                  >
+                  <div class="time-grid">
+                    <label
+                      >开始<input
+                        id="start"
+                        name="start"
+                        type="datetime-local"
+                        step="1"
+                        required /></label
+                    ><label
+                      ><span id="end-label">结束</span
+                      ><input
+                        id="end"
+                        name="end"
+                        type="datetime-local"
+                        step="1"
+                        required
+                    /></label>
+                  </div>
+                </div>
+                <div id="timezone-group">
+                  <label
+                    >UTC 时区偏移<input
+                      id="utc-offset"
+                      name="utc_offset"
+                      value="+08:00"
+                      required
+                      pattern="[+-][0-9]{2}:[0-9]{2}"
+                      maxlength="6"
+                      aria-describedby="timezone-help"
+                  /></label>
+                  <p id="timezone-help" class="field-help">
+                    中国标准时间为
+                    +08:00。请填写活动当天的偏移，夏令时需自行调整。
+                  </p>
+                </div>
+                <label
+                  >备注<textarea
+                    id="notes"
+                    name="notes"
+                    rows="2"
+                    maxlength="6000"
+                    placeholder="可补充参与方式、报名要求等"
+                  ></textarea>
+                </label>
+                <div class="exports">
+                  <button type="button" id="save-calendar" disabled>
+                    保存到日历
+                  </button>
+                  <button type="submit" id="export-ics" disabled>
+                    下载日历 .ics</button
+                  ><button
+                    type="button"
+                    id="export-json"
+                    class="secondary"
+                    disabled
+                  >
+                    导出 JSON
+                  </button>
+                </div>
+              </fieldset>
+            </form>
+            <p id="export-status" role="status" aria-live="polite"></p>
+            <p class="privacy-note">
+              下载后可自行导入日历。JSON 可供其他应用读取。
+            </p>
+          </section>
+        </div>
       </div>
       <footer>
         由 WePocketModel 本地识别 · 模型可能漏读或误读文字，请在导出前核对。
@@ -200,6 +284,61 @@
     <dialog id="image-dialog">
       <button id="close-dialog" type="button" autofocus>关闭预览</button
       ><img id="large-preview" alt="放大的原始活动截图" />
+    </dialog>
+    <dialog id="calendar-editor" aria-labelledby="editor-heading">
+      <form id="calendar-form">
+        <div class="editor-heading">
+          <h2 id="editor-heading">新建日程</h2>
+          <button
+            id="editor-close"
+            class="secondary"
+            type="button"
+            aria-label="关闭日程编辑"
+          >
+            关闭
+          </button>
+        </div>
+        <fieldset id="calendar-fields">
+          <label
+            >活动名称 <span class="required">必填</span
+            ><input id="cal-title" required maxlength="300" autocomplete="off"
+          /></label>
+          <label>地点<input id="cal-location" maxlength="1000" /></label>
+          <label class="all-day-control"
+            ><input id="cal-all-day" type="checkbox" />全天</label
+          >
+          <div class="time-grid">
+            <label
+              >开始<input id="cal-start" type="date" step="1" required /></label
+            ><label
+              ><span id="cal-end-label">结束日期（含当天）</span
+              ><input id="cal-end" type="date" step="1" required
+            /></label>
+          </div>
+          <label id="cal-zone-group"
+            >UTC 时区偏移<input
+              id="cal-offset"
+              value="+08:00"
+              pattern="[+-][0-9]{2}:[0-9]{2}"
+              maxlength="6"
+              required
+          /></label>
+          <p id="cal-zone-help" class="field-help">
+            编辑框保留日程原来的时间和固定时区；跨夏令时请检查偏移。
+          </p>
+          <label
+            >备注<textarea id="cal-notes" maxlength="6000" rows="3"></textarea>
+          </label>
+        </fieldset>
+        <p id="editor-status" role="status" aria-live="polite"></p>
+        <div class="editor-actions">
+          <button id="calendar-delete" class="danger" type="button" hidden>
+            删除日程</button
+          ><button id="calendar-ics" class="secondary" type="button" hidden>
+            下载 .ics</button
+          ><button id="calendar-save" type="submit">保存日程</button>
+        </div>
+      </form>
     </dialog>
   </body>
 </html>

@@ -4,11 +4,11 @@
 
 Use local WePocketModel to extract an activity screenshot into an editable calendar draft. Recognized dates and times are filled in directly. Edit what needs changing, then download iCalendar (.ics) or JSON.
 
-This independent demo uses the repository's Transformers runtime and a small Chinese-language web UI. It needs no database, campus application, map provider or cloud model API.
+This independent demo uses the repository's Transformers runtime and a Chinese-language web UI with a month calendar and selected-day agenda. Python's built-in SQLite stores saved events; no database service, campus application, map provider or cloud model API is needed.
 
 ## Install
 
-From the **repository root**, create a Python 3.12 environment and activate it.
+From the **repository root**, create a Python 3.12 environment and activate it. Windows calendar persistence requires Python 3.12.4 or newer for private-directory access control.
 
 ```bash
 python -m venv .venv
@@ -65,7 +65,34 @@ Open **http://127.0.0.1:8094** after Ready appears. The page indicates CPU or GP
 
 The runtime's default CUDA gate is checkpoint bytes plus 2 GiB: about 6.16 GiB for this checkpoint, above this card's 6 GiB capacity. The explicit 4.7 GiB override was tested on the samples below; it changes the preflight gate, not actual memory consumption, and cannot guarantee every input fits. Leave adequate GPU memory available. CPU remains the default. Loading on a busy system can also exhaust host memory.
 
-## Use
+## Local calendar and persistence
+
+The home view shows a Monday-first month calendar and the selected day's agenda. Select a date and use 为这一天添加 to create an event. Open an event to edit, delete or download its saved .ics. On the extraction view, 保存到日历 saves the form; subsequent saves update the same event. Choosing another image or running extraction again starts a new record. Standalone export remains available.
+
+SQLite runs inside the existing Python web process. Events survive browser closure, refresh and server restart. Default files:
+
+- Windows: `%LOCALAPPDATA%/WePM/Screenshot2Calendar/calendar.sqlite3`
+- macOS: `~/Library/Application Support/WePM/Screenshot2Calendar/calendar.sqlite3`
+- Linux: `${XDG_DATA_HOME:-~/.local/share}/wepm-screenshot-calendar/calendar.sqlite3`
+
+Use `--data-dir /path/to/private-folder` for an application-owned private directory. Symlinks and Windows junctions are rejected. New directories use 0700; POSIX database files use 0600. Windows access is restricted to the current user, SYSTEM and administrators. Existing directories/files with broad permissions are rejected without rewriting their ACLs. The terminal prints the actual database path. It is never served as a static file and should not be committed to Git.
+
+Basic protections include loopback-only binding, Host/Origin checks, a random same-origin calendar session token, a custom write header, bounded validated input, parameterized SQL and CSP. Other websites cannot directly read or modify this calendar. This is not a multi-user login system and does not defend against programs running as the same OS user or administrators. SQLite data is **local plaintext**, not encrypted. Only explicitly saved event fields are stored; uploaded images and raw model output are not. Deletion has no trash. Use 备份 JSON to export all events/notes and protect that backup. Backup import is not included.
+
+Identical retried creations do not create duplicates. Updates/deletes check record versions; stale pages cannot overwrite newer changes. Conflicts preserve editor input for comparison with the latest record. Retrying a creation after a lost response recovers the same record; changed retry contents require checking the conflict. Foreign or newer-version databases are rejected and preserved.
+
+The calendar supports years 0002–9998. Timed events are displayed in the browser's time zone; the editor retains their original wall time and fixed UTC offset. All-day ends are inclusive; timed ends are exclusive. A month query displays at most 1,000 records with an overflow warning; the full backup covers up to the application's 10,000-event storage limit. Week timelines, recurrence and cross-device synchronization are not included.
+
+To view/edit saved events without loading weights or using GPU memory, only Pillow is needed in addition to Python:
+
+```bash
+python -m pip install Pillow==12.3.0
+python demos/screenshot-to-calendar/app.py --calendar-only
+```
+
+Both modes share the default database. Stop the old service before reusing its port, or choose another `--port`.
+
+## Extraction and export
 
 - **Choose or drop an image:** PNG, JPEG or WebP, up to 8 MiB and 30 million pixels. Click 识别截图 to extract it.
 - **Paste a screenshot:** use the system screenshot tool and Ctrl+V, or click 粘贴截图. Pasted images are recognized automatically. Clipboard-button permission may be required; ordinary text paste in form fields still works.
@@ -99,7 +126,23 @@ cd demos/screenshot-to-calendar
 python -m unittest discover -s tests -v
 ```
 
-The 46 unit/HTTP/configuration tests do not load weights. HTTP tests inject OCR for transport/export behavior. Date tests cover partial evidence, date/clock precision, conflicts, midnight/multi-day preservation, abbreviated intervals under any time label, explicit year precedence and all-day calendar semantics. A browser replay of the reported combined-start output verifies both input values and unchanged/edited calendar exports.
+Unit/HTTP/SQLite/configuration tests do not load weights. HTTP tests inject OCR for transport/export behavior. Date tests cover partial evidence, conflicts, midnight/multi-day preservation, abbreviated intervals, explicit year precedence and all-day semantics. Persistence tests cover restart, concurrent edits, retried creation, foreign/future schema preservation and Windows access control. A browser replay also covers the reported combined-start output.
+
+Pure calendar/date checks need Node.js 18 or newer, without npm installation:
+
+```bash
+node --test tests/test_calendar_model.mjs
+```
+
+Optional browser integration checks require separate Playwright/Chromium installation:
+
+```bash
+python -m pip install playwright
+python -m playwright install chromium
+python tests/browser_calendar.py
+```
+
+This script uses controlled OCR and real HTTP/SQLite to verify creation, editing, two-page conflicts, OCR saving/updating, backup, export, deletion, server restart, and desktop/mobile layout. It does not measure model accuracy. `--browser PATH` selects an existing Chromium; `--artifacts PATH` sets the screenshot directory (default: system temp).
 
 Start the real server, then run from the repository root:
 
@@ -121,6 +164,6 @@ python demos/screenshot-to-calendar/samples/generate_samples.py --font /path/to/
 
 Models can omit or invent information; compare against the image before downloading. Relative/yearless dates and unrecognized formats require edits. Fixed UTC offsets do not calculate daylight-saving transitions; use the offset valid on the event date. This example exports one event, without recurrence.
 
-The server binds only 127.0.0.1 and processes one model request at a time. Images, drafts and downloads are not persisted on server disk. Browser waiting is capped at five minutes; closing the page does not cancel native model computation. Capture/clipboard features depend on browser support and permissions.
+The server binds only 127.0.0.1 and processes one model request at a time. Unsaved drafts remain in the page; uploaded images, raw model responses and exports are not stored on server disk. Explicitly saved events are persisted in local SQLite. Browser waiting is capped at five minutes; closing the page does not cancel native model computation. Capture/clipboard features depend on browser support and permissions.
 
 Original demo code and fictional notices use the repository [LICENSE](../../LICENSE). No personal screenshot, third-party photo, weight file, credential or machine-specific path is included.

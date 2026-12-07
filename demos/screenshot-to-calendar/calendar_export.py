@@ -107,7 +107,9 @@ def _fold(line):
     return "\r\n".join(result)
 
 
-def export_ics(event):
+def export_ics(event, stored_id=None, version=0):
+    uid = str(uuid.UUID(stored_id)) if stored_id is not None else str(uuid.uuid4())
+
     def utc(value):
         return (
             datetime.fromisoformat(value)
@@ -130,7 +132,8 @@ def export_ics(event):
         "PRODID:-//WePM Community Demo//Screenshot2Calendar//EN",
         "CALSCALE:GREGORIAN",
         "BEGIN:VEVENT",
-        f"UID:{uuid.uuid4()}@screenshot-to-calendar.local",
+        f"UID:{uid}@screenshot-to-calendar.local",
+        f"SEQUENCE:{int(version)}",
         "DTSTAMP:" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"),
         *times,
         "SUMMARY:" + _escape(event["title"]),

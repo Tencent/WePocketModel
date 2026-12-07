@@ -8,6 +8,12 @@ fetch("/health")
       $("runtime-status").textContent = "本地 · GPU";
     else if (info.device === "cpu")
       $("runtime-status").textContent = "本地 · CPU";
+    else if (info.inference_ready === false) {
+      $("runtime-status").textContent = "本地 · 纯日历模式";
+      setStatus(
+        "纯日历模式无需加载模型。识别图片请用 --model 重新启动；已有日程仍可查看和编辑。",
+      );
+    }
   })
   .catch(() => {});
 let selected = null,
@@ -17,6 +23,7 @@ let selected = null,
   timer = null;
 let timedCache = {},
   dragDepth = 0;
+let savedDraft = { id: crypto.randomUUID(), version: null };
 
 function setStatus(text, error = false) {
   $("status").textContent = text;
@@ -46,6 +53,7 @@ function updateExports() {
     $("event-form").checkValidity();
   $("export-ics").disabled = !enabled;
   $("export-json").disabled = !enabled;
+  $("save-calendar").disabled = !enabled;
 }
 function setDateMode(allDay, restore = false) {
   for (const key of ["start", "end"]) {
@@ -65,6 +73,8 @@ function setDateMode(allDay, restore = false) {
   $("end-label").textContent = allDay ? "结束日期（含当天）" : "结束";
 }
 function clearDraft() {
+  savedDraft = { id: crypto.randomUUID(), version: null };
+  $("save-calendar").textContent = "保存到日历";
   for (const key of fields) $(key).value = "";
   timedCache = {};
   $("all-day").checked = false;
@@ -95,6 +105,7 @@ function setBusy(value) {
 }
 function choose(file) {
   if (busy) return false;
+  window.switchCalendarView?.("screenshot");
   $("image").value = "";
   generation++;
   clearDraft();
@@ -223,6 +234,29 @@ $("event-form").addEventListener("submit", (event) => {
   download("ics");
 });
 $("export-json").addEventListener("click", () => download("json"));
+$("save-calendar").addEventListener("click", async () => {
+  if (busy || !$("event-form").reportValidity()) return;
+  const event = {
+    confirmed: true,
+    all_day: $("all-day").checked,
+    utc_offset: $("utc-offset").value,
+  };
+  for (const key of fields) event[key] = $(key).value;
+  setBusy(true);
+  $("export-status").classList.remove("error");
+  try {
+    if (!window.calendarClient) throw new Error("日历尚未加载，请刷新后重试。");
+    await window.calendarClient.saveDraft(savedDraft, event);
+    $("save-calendar").textContent = "更新已保存日程";
+    $("export-status").textContent =
+      "已保存到本机日历。可切换到‘我的日历’查看和修改。";
+  } catch (error) {
+    $("export-status").textContent = error.message;
+    $("export-status").classList.add("error");
+  } finally {
+    setBusy(false);
+  }
+});
 async function download(format) {
   if (busy || !$("event-form").reportValidity()) return;
   const event = {

@@ -5,15 +5,18 @@ import io
 import json
 import logging
 import math
+import secrets
 import socket
 import sys
 import threading
+import tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from PIL import Image, UnidentifiedImageError
 from calendar_export import confirmed_event, export_ics
+from calendar_store import CalendarStore, Conflict, NotFound, default_data_dir
 from extraction import parse_extraction
 
 HERE = Path(__file__).resolve().parent
@@ -83,13 +86,16 @@ class DemoHandler(BaseHTTPRequestHandler):
         if not self.allowed():
             return
         path = urlsplit(self.path).path
-        if path == "/health":
+        if path.startswith("/api/"):
+            self.calendar_request("GET")
+        elif path == "/health":
             self.respond(
                 200,
                 {
                     "ready": True,
                     "busy": self.server.inference_lock.locked(),
                     "device": getattr(self.server, "device", "unknown"),
+                    "inference_ready": self.server.extractor is not None,
                 },
             )
         elif path in self.server.static:
@@ -120,6 +126,9 @@ class DemoHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed(post=True):
             return
+        if urlsplit(self.path).path.startswith("/api/"):
+            self.calendar_request("POST")
+            return
         try:
             if self.path == "/extract":
                 self.extract()
@@ -140,6 +149,11 @@ class DemoHandler(BaseHTTPRequestHandler):
             self.respond(503, {"error": "处理失败，请查看终端信息后重试。"})
 
     def extract(self):
+        if self.server.extractor is None:
+            self.respond(
+                503, {"error": "当前为纯日历模式。图片识别需要用 --model 启动服务。"}
+            )
+            return
         mime = self.headers.get_content_type()
         if mime not in FORMATS:
             raise ValueError("不支持的图片格式")
@@ -202,9 +216,120 @@ class DemoHandler(BaseHTTPRequestHandler):
                 "event.json",
             )
 
+    def do_PUT(self):
+        if self.allowed(post=True):
+            self.calendar_request("PUT")
 
-def create_server(extractor, port=0):
-    server = ThreadingHTTPServer(("127.0.0.1", port), DemoHandler)
+    def do_DELETE(self):
+        if self.allowed(post=True):
+            self.calendar_request("DELETE")
+
+    def calendar_request(self, method):
+        path = urlsplit(self.path).path
+        if method == "GET" and path == "/api/session":
+            self.respond(200, {"token": self.server.calendar_token})
+            return
+        token = self.headers.get("X-Calendar-Token", "")
+        if not secrets.compare_digest(
+            token.encode("utf-8"), self.server.calendar_token.encode("ascii")
+        ):
+            self.respond(
+                403,
+                {
+                    "error": "日历会话已过期，请刷新页面重试。",
+                    "code": "session_expired",
+                },
+            )
+            return
+        try:
+            store = self.server.calendar
+            if method == "GET" and path == "/api/backup":
+                self.respond(200, store.backup(), filename="calendar-backup.json")
+            elif method == "GET" and path == "/api/events":
+                query = parse_qs(
+                    urlsplit(self.path).query, max_num_fields=4, strict_parsing=True
+                )
+                keys = ("start_day", "end_day", "start_utc", "end_utc")
+                if set(query) != set(keys) or any(len(query[k]) != 1 for k in keys):
+                    raise ValueError("请提供完整的日历查询范围")
+                self.respond(200, store.list_range(*(query[k][0] for k in keys)))
+            elif method == "GET" and path.startswith("/api/events/"):
+                suffix = path.removeprefix("/api/events/")
+                if suffix.endswith("/ics"):
+                    row = store.get(suffix.removesuffix("/ics"))
+                    self.respond(
+                        200,
+                        export_ics(row["event"], row["id"], row["version"]),
+                        "text/calendar; charset=utf-8",
+                        "event.ics",
+                    )
+                else:
+                    self.respond(200, store.get(suffix))
+            elif method in {"POST", "PUT", "DELETE"}:
+                if self.headers.get_content_type() != "application/json":
+                    raise ValueError("请使用 JSON 格式提交")
+                data = self.read_body(32000)
+                if data is None:
+                    return
+                payload = json.loads(data)
+                if not isinstance(payload, dict):
+                    raise ValueError("日程格式无效")
+                if method == "POST" and path == "/api/events":
+                    self.respond(
+                        201, store.create(payload.get("id"), payload.get("event"))
+                    )
+                elif method in {"PUT", "DELETE"} and path.startswith("/api/events/"):
+                    key = path.removeprefix("/api/events/")
+                    if method == "PUT":
+                        self.respond(
+                            200,
+                            store.update(
+                                key, payload.get("version"), payload.get("event")
+                            ),
+                        )
+                    else:
+                        store.delete(key, payload.get("version"))
+                        self.respond(200, {"deleted": True})
+                else:
+                    self.respond(404, {"error": "日历接口不存在。"})
+            else:
+                self.respond(404, {"error": "日历接口不存在。"})
+        except Conflict as exc:
+            self.respond(409, {"error": str(exc)})
+        except NotFound as exc:
+            self.respond(404, {"error": str(exc)})
+        except (ValueError, TypeError, OverflowError, socket.timeout):
+            self.respond(
+                400, {"error": "日程信息或查询范围无效，请检查日期、时间和必填项。"}
+            )
+        except Exception:
+            logging.exception("Calendar request failed")
+            self.respond(
+                503, {"error": "日历暂时无法保存或读取，本次输入已保留，请稍后重试。"}
+            )
+
+
+class DemoServer(ThreadingHTTPServer):
+    def server_close(self):
+        super().server_close()
+        temporary = getattr(self, "temporary_data", None)
+        if temporary:
+            temporary.cleanup()
+            self.temporary_data = None
+
+
+def create_server(extractor, port=0, data_dir=None):
+    temporary = tempfile.TemporaryDirectory() if data_dir is None else None
+    try:
+        calendar = CalendarStore(temporary.name if temporary else data_dir)
+        server = DemoServer(("127.0.0.1", port), DemoHandler)
+    except Exception:
+        if temporary:
+            temporary.cleanup()
+        raise
+    server.temporary_data = temporary
+    server.calendar = calendar
+    server.calendar_token = secrets.token_urlsafe(32)
     server.extractor = extractor
     server.inference_lock = threading.Lock()
     server.static = {
@@ -212,6 +337,13 @@ def create_server(extractor, port=0):
         "/app.js": (HERE / "web/app.js", "text/javascript; charset=utf-8"),
         "/style.css": (HERE / "web/style.css", "text/css; charset=utf-8"),
     }
+    for name in ("calendar.js", "calendar_model.mjs", "calendar.css"):
+        server.static["/" + name] = (
+            HERE / "web" / name,
+            "text/css; charset=utf-8"
+            if name.endswith(".css")
+            else "text/javascript; charset=utf-8",
+        )
     for file in (HERE / "samples").glob("*.png"):
         server.static["/samples/" + file.name] = (file, "image/png")
     return server
@@ -239,7 +371,18 @@ def load_extractor(model_path, device, threads, min_free_gib=None):
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--model", type=Path, required=True, help="Complete local WePM model directory"
+        "--model", type=Path, help="Complete local WePM model directory"
+    )
+    parser.add_argument(
+        "--calendar-only",
+        action="store_true",
+        help="Use the saved calendar without loading a model",
+    )
+    parser.add_argument(
+        "--data-dir",
+        type=Path,
+        default=default_data_dir(),
+        help="Private application data directory",
     )
     parser.add_argument("--device", choices=["cpu", "cuda:0"], default="cpu")
     parser.add_argument("--threads", type=int, default=8)
@@ -251,7 +394,11 @@ def parse_args(argv=None):
         help="Explicit free CUDA memory threshold in GiB; default is the runtime's weights + 2 GiB",
     )
     args = parser.parse_args(argv)
-    if not args.model.is_dir() or args.threads < 1 or not 0 < args.port < 65536:
+    if (
+        (not args.calendar_only and (args.model is None or not args.model.is_dir()))
+        or args.threads < 1
+        or not 0 < args.port < 65536
+    ):
         parser.error(
             "Provide a complete model directory, positive thread count and valid port"
         )
@@ -265,13 +412,15 @@ def parse_args(argv=None):
 def main():
     args = parse_args()
     # Reserve the port before the expensive load, but serve only after the model is ready.
-    server = create_server(None, args.port)
-    server.device = args.device
+    server = create_server(None, args.port, args.data_dir)
+    server.device = "none" if args.calendar_only else args.device
     try:
-        print("Loading local WePM model...", flush=True)
-        server.extractor = load_extractor(
-            args.model.resolve(), args.device, args.threads, args.min_free_gib
-        )
+        if not args.calendar_only:
+            print("Loading local WePM model...", flush=True)
+            server.extractor = load_extractor(
+                args.model.resolve(), args.device, args.threads, args.min_free_gib
+            )
+        print(f"Calendar data: {server.calendar.path}", flush=True)
         print(
             f"Ready: http://127.0.0.1:{server.server_port} (Ctrl+C to stop)", flush=True
         )
