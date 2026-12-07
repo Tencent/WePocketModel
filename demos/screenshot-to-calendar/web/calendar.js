@@ -7,6 +7,8 @@ import {
   editorEvent,
   compareRows,
   timeLabel,
+  isCalendarDay,
+  restoreDay,
 } from "./calendar_model.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -73,9 +75,44 @@ $("screenshot-tab").onclick = () => switchView("screenshot");
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 $("calendar-zone").textContent = zone ? `（${zone}）` : "";
 
-let selected = dateKey(new Date()),
-  year = new Date().getFullYear(),
-  month = new Date().getMonth();
+const VIEW_DAY_KEY = "wepm-calendar.selected-day";
+function savedViewDay() {
+  try {
+    return localStorage.getItem(VIEW_DAY_KEY);
+  } catch {
+    return null;
+  }
+}
+let selected = restoreDay(location.hash, savedViewDay()),
+  year = localDay(selected).getFullYear(),
+  month = localDay(selected).getMonth();
+function persistViewDay() {
+  // This is a view preference only. Events remain in the server's SQLite file.
+  try {
+    localStorage.setItem(VIEW_DAY_KEY, selected);
+  } catch {
+    /* Storage may be disabled. */
+  }
+  try {
+    const url = new URL(location.href);
+    url.hash = new URLSearchParams({ date: selected }).toString();
+    history.replaceState(history.state, "", url);
+  } catch {
+    /* Calendar saving still works without history access. */
+  }
+}
+function setViewDay(key) {
+  if (!isCalendarDay(key)) return false;
+  const date = localDay(key);
+  selected = key;
+  year = date.getFullYear();
+  month = date.getMonth();
+  persistViewDay();
+  return true;
+}
+function showEventDay(event) {
+  setViewDay(event.all_day ? event.start : dateKey(new Date(event.start)));
+}
 let records = [],
   revision = 0,
   loading = false;
@@ -195,15 +232,15 @@ function render() {
   $("day-agenda").replaceChildren(agenda);
 }
 function selectDay(key) {
-  const date = localDay(key);
-  if (date.getFullYear() < 2 || date.getFullYear() > 9998) return;
-  selected = key;
-  if (year !== date.getFullYear() || month !== date.getMonth()) {
-    year = date.getFullYear();
-    month = date.getMonth();
-    refresh();
-  } else render();
+  const previousYear = year,
+    previousMonth = month;
+  if (!setViewDay(key)) return;
+  if (year !== previousYear || month !== previousMonth) refresh();
+  else render();
 }
+window.addEventListener("hashchange", () =>
+  selectDay(restoreDay(location.hash, savedViewDay())),
+);
 async function refresh(message) {
   const ticket = ++revision;
   loading = true;
@@ -238,17 +275,13 @@ function navigate(delta) {
   );
   date.setMonth(month + delta);
   if (date.getFullYear() < 2 || date.getFullYear() > 9998) return;
-  year = date.getFullYear();
-  month = date.getMonth();
-  selected = dateKey(date);
+  setViewDay(dateKey(date));
   refresh();
 }
 $("month-prev").onclick = () => navigate(-1);
 $("month-next").onclick = () => navigate(1);
 $("month-today").onclick = () => {
-  selected = dateKey(new Date());
-  year = new Date().getFullYear();
-  month = new Date().getMonth();
+  setViewDay(dateKey(new Date()));
   refresh();
 };
 $("calendar-refresh").onclick = () => refresh();
@@ -379,7 +412,8 @@ $("calendar-form").onsubmit = async (event) => {
     payload[key] = $("cal-" + key).value;
   editorBusy(true);
   try {
-    await save(editing, payload);
+    const row = await save(editing, payload);
+    showEventDay(row.event);
     $("calendar-editor").close();
     editorTicket++;
     await refresh("日程已保存到本机。");
@@ -463,15 +497,10 @@ async function save(identity, event) {
 window.calendarClient = {
   async saveDraft(identity, event) {
     const row = await save(identity, event);
-    const key = event.all_day
-      ? event.start
-      : dateKey(new Date(row.event.start));
-    const date = localDay(key);
-    selected = key;
-    year = date.getFullYear();
-    month = date.getMonth();
+    showEventDay(row.event);
     await refresh("截图日程已保存，可在日历中打开修改。");
     return row;
   },
 };
+persistViewDay();
 refresh();

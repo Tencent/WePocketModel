@@ -8,7 +8,29 @@ import {
   monthRange,
   compareRows,
   timeLabel,
+  restoreDay,
 } from "../web/calendar_model.mjs";
+
+test("view date restores explicit URL before local preference and rejects invalid dates", () => {
+  assert.equal(
+    restoreDay("#date=2026-11-11", "2027-01-09", "2026-12-07"),
+    "2026-11-11",
+  );
+  assert.equal(restoreDay("", "2027-01-09", "2026-12-07"), "2027-01-09");
+  for (const invalid of [
+    "2026-02-30",
+    "0001-01-01",
+    "9999-12-01",
+    "<script>",
+    "",
+    null,
+  ]) {
+    assert.equal(
+      restoreDay("#date=" + encodeURIComponent(invalid), invalid, "2026-12-07"),
+      "2026-12-07",
+    );
+  }
+});
 
 test("Monday-first six-week grid includes adjacent months", () => {
   const days = monthGrid(2026, 11);

@@ -69,7 +69,11 @@ The runtime's default CUDA gate is checkpoint bytes plus 2 GiB: about 6.16 GiB f
 
 The home view shows a Monday-first month calendar and the selected day's agenda. Click a date number or the cell's blank area to open a new event with that date prefilled and select its agenda; cancelling saves nothing. Arrow keys select dates, and Enter/Space creates an event. Open an existing event to edit, delete or download its saved .ics. On the extraction view, 保存到日历 saves the form; subsequent saves update the same event. Choosing another image or running extraction again starts a new record. Standalone export remains available.
 
-SQLite runs inside the existing Python web process. Events survive browser closure, refresh and server restart. Default files:
+SQLite runs inside the existing Python web process. Events survive browser closure, refresh and server restart.
+
+The selected date is retained in the URL and a local browser view preference, so reload/reopen restores the month and selected-day agenda. Today returns to the current date. An explicit URL date takes precedence. URL restoration still works when browser storage is blocked. These are view preferences only; event records are always read from SQLite.
+
+Default files:
 
 - Windows: `%LOCALAPPDATA%/WePM/Screenshot2Calendar/calendar.sqlite3`
 - macOS: `~/Library/Application Support/WePM/Screenshot2Calendar/calendar.sqlite3`
@@ -140,9 +144,10 @@ Optional browser integration checks require separate Playwright/Chromium install
 python -m pip install playwright
 python -m playwright install chromium
 python tests/browser_calendar.py
+python tests/browser_calendar_state.py
 ```
 
-This script uses controlled OCR and real HTTP/SQLite to verify creation, editing, two-page conflicts, OCR saving/updating, backup, export, deletion, server restart, and desktop/mobile layout. It does not measure model accuracy. `--browser PATH` selects an existing Chromium; `--artifacts PATH` sets the screenshot directory (default: system temp).
+The first script uses controlled OCR and real HTTP/SQLite to verify creation, editing, two-page conflicts, OCR saving/updating, backup, export, deletion, server restart, and desktop/mobile layout. The second covers an event in a different month across reload/reopen, explicit URL dates, blocked browser storage and server restart. These do not measure model accuracy. `--browser PATH` selects an existing Chromium; the first script's `--artifacts PATH` sets its screenshot directory (default: system temp).
 
 Start the real server, then run from the repository root:
 

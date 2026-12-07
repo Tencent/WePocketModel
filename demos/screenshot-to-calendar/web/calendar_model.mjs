@@ -7,6 +7,19 @@ export function localDay(key) {
   result.setFullYear(year);
   return result;
 }
+export function isCalendarDay(key) {
+  return (
+    typeof key === "string" &&
+    /^\d{4}-\d{2}-\d{2}$/.test(key) &&
+    Number(key.slice(0, 4)) >= 2 &&
+    Number(key.slice(0, 4)) <= 9998 &&
+    dateKey(localDay(key)) === key
+  );
+}
+export function restoreDay(fragment, preference, today = dateKey(new Date())) {
+  const explicit = new URLSearchParams(fragment.replace(/^#/, "")).get("date");
+  return [explicit, preference, today].find(isCalendarDay) || today;
+}
 export function monthGrid(year, month) {
   const start = new Date(2000, month, 1);
   start.setFullYear(year);

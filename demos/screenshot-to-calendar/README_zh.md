@@ -69,7 +69,11 @@ python demos/screenshot-to-calendar/app.py --model checkpoints/WePocketModel1.0-
 
 首页为月历和选中日期的日程列表。点击日期数字或格子空白处，直接打开预填当天日期的新增窗口，同时切换当天列表；取消不会保存。键盘方向键切换日期，Enter 或空格新建。点击已有日程可以编辑、删除或下载已保存版本的 .ics。识别页的“保存到日历”会保存当前表单；再次点击会更新同一条日程。选择另一张图片或重新识别后会建立新的保存记录。导出仍可单独使用。
 
-SQLite 与网页共用一个 Python 进程，不需要额外数据库服务。刷新页面、关闭浏览器和重启服务不会清空日程。默认文件为：
+SQLite 与网页共用一个 Python 进程，不需要额外数据库服务。刷新页面、关闭浏览器和重启服务不会清空日程。
+
+当前查看日期会保留在网址和浏览器的视图偏好中，刷新或重新打开时恢复原来的月份与当天列表；点击“今天”可返回当日。网址中的明确日期优先。浏览器禁用本地存储时仍可通过网址恢复视图。这里只保存视图偏好，实际日程始终从 SQLite 读取。
+
+默认文件为：
 
 - Windows：`%LOCALAPPDATA%/WePM/Screenshot2Calendar/calendar.sqlite3`
 - macOS：`~/Library/Application Support/WePM/Screenshot2Calendar/calendar.sqlite3`
@@ -140,9 +144,10 @@ node --test tests/test_calendar_model.mjs
 python -m pip install playwright
 python -m playwright install chromium
 python tests/browser_calendar.py
+python tests/browser_calendar_state.py
 ```
 
-该脚本使用可控识别输出和真实 HTTP/SQLite，检查新增、修改、两页面冲突、识别后保存与更新、备份、导出、删除、服务重启及桌面/移动布局；它不代表模型准确率验证。`--browser PATH` 可指定已有 Chromium，`--artifacts PATH` 可指定截图目录（默认系统临时目录）。
+第一个脚本使用可控识别输出和真实 HTTP/SQLite，检查新增、修改、两页面冲突、识别后保存与更新、备份、导出、删除、服务重启及桌面/移动布局。第二个专门复现跨月日程刷新、重新打开、网址日期、禁用本地存储及服务重启后的日期与数据恢复。它们不代表模型准确率验证。`--browser PATH` 可指定已有 Chromium；第一个脚本的 `--artifacts PATH` 可指定截图目录（默认系统临时目录）。
 
 启动真实服务后，从仓库根目录执行：
 
