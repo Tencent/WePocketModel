@@ -3,7 +3,9 @@
 import ast
 import copy
 import importlib.util
+import io
 import json
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 import subprocess
 import sys
@@ -142,6 +144,90 @@ class InputTests(unittest.TestCase):
             self.data["images"][0]["path"] = name
             with self.subTest(name=name), self.assertRaises(ValueError):
                 self.load()
+
+    def test_unreadable_images_include_id_and_relative_path(self):
+        from PIL import Image
+        for payload in (b"", b"not an image", b"P6\n2 2\n255\n\xff\x00\x00"):
+            with self.subTest(payload=payload):
+                path = self.base / "one.ppm"
+                path.write_bytes(payload)
+                if payload.startswith(b"P6"):
+                    # A valid header alone does not guarantee decodable pixels.
+                    with Image.open(path) as image:
+                        self.assertEqual(image.size, (2, 2))
+                with self.assertRaisesRegex(ValueError, r"one.*one\.ppm"):
+                    self.load()
+
+    def test_valid_ppm_and_jpeg_are_accepted(self):
+        from PIL import Image
+        self.assertEqual(self.load()["images"][0]["id"], "one")
+        path = self.base / "photo.jpg"
+        Image.new("RGB", (3, 2), "red").save(path)
+        self.data["images"][0]["path"] = path.name
+        image = self.load()["images"][0]
+        self.assertEqual(image["local_path"], path.resolve())
+        self.assertEqual(image["sha256"], demo.digest_file(path))
+
+    def test_single_image_cli_check_ignores_evaluation_k(self):
+        self.load()
+        for extra in ([], ["--k", "0", "3"]):
+            with self.subTest(extra=extra), patch.object(demo, "cpu_runtime") as factory:
+                output = io.StringIO()
+                with redirect_stdout(output):
+                    self.assertEqual(demo.main(["--samples", str(self.manifest),
+                                                "--check-inputs", *extra]), 0)
+                self.assertIn("1 images, 1 queries", output.getvalue())
+                factory.assert_not_called()
+
+    def test_inference_still_rejects_invalid_k_before_model_factory(self):
+        self.load()
+        for ks in (["0"], ["2"], ["1", "3"]):
+            with self.subTest(ks=ks), patch.object(demo, "cpu_runtime") as factory:
+                errors = io.StringIO()
+                with redirect_stderr(errors), self.assertRaises(SystemExit) as error:
+                    demo.main(["--samples", str(self.manifest), "--k", *ks])
+                self.assertEqual(error.exception.code, 2)
+                self.assertIn("k values must be between 1 and the number of images", errors.getvalue())
+                factory.assert_not_called()
+
+    def test_invalid_images_fail_before_model_factory(self):
+        model = self.base / "model"
+        model.mkdir()
+        fake_checkpoint(model)
+        argv = ["--samples", str(self.manifest), "--model", str(model),
+                "--model-id", "test/fake", "--revision", "0" * 40, "--k", "1",
+                "--output", str(self.base / "output")]
+        for payload in (b"", b"not an image", b"P6\n2 2\n255\n\xff\x00\x00"):
+            with self.subTest(payload=payload):
+                (self.base / "one.ppm").write_bytes(payload)
+                demo.write_json(self.manifest, self.data)
+                errors = io.StringIO()
+                with patch.object(demo, "cpu_runtime", side_effect=AssertionError(
+                        "invalid images must fail before constructing a model")) as factory:
+                    with redirect_stderr(errors), self.assertRaises(SystemExit) as error:
+                        demo.main(argv)
+                    self.assertEqual(error.exception.code, 2)
+                    self.assertRegex(errors.getvalue(), r"one.*one\.ppm")
+                    factory.assert_not_called()
+                self.assertFalse((self.base / "output").exists())
+
+    def test_heif_cli_check_registers_decoder_in_fresh_process(self):
+        from PIL import Image
+        import pillow_heif
+        # Encode without registering Pillow's opener; each CLI starts unregistered.
+        encoded = pillow_heif.from_pillow(Image.new("RGB", (8, 8), "red"))
+        for name in ("photo.heif", "photo.HEIC"):
+            with self.subTest(name=name):
+                encoded.save(self.base / name)
+                self.data["images"][0]["path"] = name
+                demo.write_json(self.manifest, self.data)
+                result = subprocess.run(
+                    [sys.executable, str(HERE / "run.py"), "--samples", str(self.manifest),
+                     "--check-inputs", "--k", "1"],
+                    cwd=self.base, text=True, capture_output=True,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("1 images, 1 queries", result.stdout)
 
     def test_sample_identity_tracks_pixels_query_and_labels(self):
         before = demo.fingerprint(demo.sample_identity(self.load()))

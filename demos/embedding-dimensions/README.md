@@ -16,6 +16,10 @@ Expected output:
 Valid inputs: 9 images, 9 queries
 ```
 
+The check validates the manifest, paths, IDs and labels, hashes the image files, and decodes every image to RGB using the same Pillow image-opening behavior as the upstream runtime, including HEIF/HEIC support when `pillow-heif` is installed. Empty files, non-images and truncated pixel data fail with the image ID and manifest-relative path before any model is constructed. This requires the image dependencies from the inference requirements but does not load a model. `--check-inputs` does not evaluate retrieval cutoffs, so a valid single-image manifest passes with the default options.
+
+Input regressions cover empty/non-image files, a valid PPM header with truncated pixels, failure before the model factory, valid PPM/JPEG, real HEIF/HEIC files checked in fresh processes, single-image preflight and inference-only K validation.
+
 The generator is deterministic and uses only the Python standard library:
 
 ```bash
@@ -96,7 +100,7 @@ python run.py --model "$MODEL_DIR" --model-id "$MODEL_ID" \
   --revision "$REVISION" --dims 128 1024 2048 --k 1 3 5
 ```
 
-The defaults are `--k 1 3`. K must be between one and the number of images. `--reuse-cache` reuses vectors only when the exact checkpoint contents and revision, inference source and dependency manifest, runtime environment and package versions, demo code, dimensions, image bytes, query text and labels all match. Otherwise it fails instead of mixing embeddings. Omit `--reuse-cache` to recompute. All outputs and cache files stay under the ignored `output/` directory.
+The defaults are `--k 1 3`. For inference/cache evaluation, K must be between one and the number of images; use `--k 1` for a single-image evaluation. `--reuse-cache` reuses vectors only when the exact checkpoint contents and revision, inference source and dependency manifest, runtime environment and package versions, demo code, dimensions, image bytes, query text and labels all match. Otherwise it fails instead of mixing embeddings. Omit `--reuse-cache` to recompute. All outputs and cache files stay under the ignored `output/` directory.
 
 ## Metric and storage definitions
 
