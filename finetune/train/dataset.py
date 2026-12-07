@@ -7,6 +7,7 @@ import unicodedata
 from pathlib import Path
 
 from finetune import _runtime  # noqa: F401
+from finetune.train.adapters import canonical_task
 
 # isort: split
 
@@ -56,6 +57,7 @@ def content_key(items):
 
 
 def normalize_record(row, task, root):
+    task = canonical_task(task)
     if not isinstance(row, dict):
         raise TypeError("each JSONL row must be an object")
     if task == "generation":
@@ -141,9 +143,10 @@ def normalize_record(row, task, root):
 
 
 def load_jsonl(path, task):
+    task = canonical_task(task)
     path = Path(path).resolve()
     rows = []
-    for line_number, line in enumerate(path.read_text().splitlines(), 1):
+    for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if not line.strip():
             continue
         try:

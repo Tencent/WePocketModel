@@ -90,7 +90,7 @@ def parse_args(argv=None):
         or Path(__file__).parent / "configs" / f"{PUBLIC_TASK_NAMES[args.task]}.json"
     )
     try:
-        defaults = json.loads(profile.read_text())
+        defaults = json.loads(profile.read_text(encoding="utf-8"))
         keys = {
             "task",
             "lora_rank",
@@ -157,6 +157,37 @@ def parse_args(argv=None):
     return args
 
 
+def validate_run_preflight(args, rows, world):
+    """Check deterministic run failures before model initialization or output writes."""
+    if os.path.lexists(args.output):
+        raise FileExistsError(args.output)
+    if args.embedding_dims is not None:
+        config = json.loads((Path(args.model) / "config.json").read_text(encoding="utf-8"))
+        if not set(args.embedding_dims) <= set(config["unimodel_embedding_mrl_dims"]):
+            raise ValueError("embedding dimensions must be supported by the checkpoint")
+    if args.task != "embedding":
+        return
+    for rank in range(world):
+        sampler = DistributedSampler(
+            rows, num_replicas=world, rank=rank, shuffle=True, seed=args.seed
+        )
+        for epoch in range(args.epochs):
+            sampler.set_epoch(epoch)
+            indices = list(sampler)
+            for start in range(0, len(indices), args.batch_size):
+                batch = [rows[i] for i in indices[start : start + args.batch_size]]
+                candidates = {
+                    key
+                    for row in batch
+                    for key in row["positive_keys"] + row["negative_keys"]
+                }
+                if any(not candidates.difference(row["positive_keys"]) for row in batch):
+                    raise ValueError(
+                        f"embedding epoch {epoch} rank {rank} microbatch {start // args.batch_size}: "
+                        "each query needs a non-positive candidate; add negatives or change batch-size"
+                    )
+
+
 def main():
     args = parse_args()
     if not torch.cuda.is_available():
@@ -186,20 +217,21 @@ def run(args):
         )
     )
     rows = load_jsonl(args.data, args.task)
+    validate_run_preflight(args, rows, world)
     sampler = DistributedSampler(
         rows, num_replicas=world, rank=rank, shuffle=True, seed=args.seed
     )
     microbatches = math.ceil(len(sampler) / args.batch_size)
     steps_per_epoch = math.ceil(microbatches / args.gradient_accumulation)
     total_steps = steps_per_epoch * args.epochs
+    engine = WePMEngine(args, total_steps)
+    engine.initialize()
     if rank == 0:
         args.output.mkdir(parents=True, exist_ok=False)
         (args.output / "run_config.json").write_text(
-            json.dumps(vars(args), indent=2, default=str) + "\n"
+            json.dumps(vars(args), indent=2, default=str) + "\n", encoding="utf-8"
         )
     dist.barrier()
-    engine = WePMEngine(args, total_steps)
-    engine.initialize()
     step = 0
     step_limit = min(args.max_steps or total_steps, total_steps)
     started = time.monotonic()
@@ -240,7 +272,7 @@ def run(args):
             }
             if rank == 0:
                 print(json.dumps(report), flush=True)
-                with (args.output / "metrics.jsonl").open("a") as stream:
+                with (args.output / "metrics.jsonl").open("a", encoding="utf-8") as stream:
                     stream.write(json.dumps(report) + "\n")
             if step >= step_limit:
                 break
