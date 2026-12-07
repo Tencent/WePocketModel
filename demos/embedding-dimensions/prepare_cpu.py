@@ -82,6 +82,37 @@ def repack(path, destination):
             "elements_verified": verified}
 
 
+def refresh_metadata(target, weights):
+    """Describe the prepared bytes, preserving source digests in the verification report."""
+    records = {weight["file"]: weight for weight in weights}
+    index_path = target / "model.safetensors.index.json"
+    if index_path.is_file():
+        index = json.loads(index_path.read_text(encoding="utf-8"))
+        headers = {}
+        for shard in sorted(set(index["weight_map"].values())):
+            if shard not in records:
+                raise ValueError(f"index references an unprepared shard: {shard}")
+            with (target / shard).open("rb") as stream:
+                size = struct.unpack("<Q", stream.read(8))[0]
+                headers[shard] = json.loads(stream.read(size))
+        # Only indexed backbone tensor payload: no auxiliary weights or file headers.
+        total = 0
+        for name, shard in index["weight_map"].items():
+            begin, end = headers[shard][name]["data_offsets"]
+            total += end - begin
+        index.setdefault("metadata", {})["total_size"] = total
+        index_path.write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")
+    manifest_path = target / "export_complete.json"
+    if manifest_path.is_file():
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["shards"] = {
+            name: {**manifest.get("shards", {}).get(name, {}),
+                   "bytes": weight["target_bytes"], "sha256": weight["target_sha256"]}
+            for name, weight in records.items()
+        }
+        manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+
+
 def prepare(source, target):
     source, target = Path(source).expanduser().resolve(), Path(target).expanduser()
     if not source.is_dir() or not (source / "config.json").is_file():
@@ -106,6 +137,7 @@ def prepare(source, target):
                 shutil.copy2(path, staging / path.name)
             elif path.name == "runtime_sources":
                 shutil.copytree(path, staging / path.name)
+        refresh_metadata(staging, results)
         # The caller must keep this path exclusive through the check and rename.
         if os.path.lexists(target):
             raise FileExistsError(f"target appeared during preparation: {target}")
