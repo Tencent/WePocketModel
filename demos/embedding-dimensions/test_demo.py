@@ -380,6 +380,66 @@ class CpuPreparationTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 prepare_cpu.repack(source, target)
 
+    def test_prepared_metadata_matches_fp32_files_and_indexed_payload(self):
+        import hashlib
+        import struct
+        import prepare_cpu
+        for layout in ("unindexed", "indexed-single", "indexed-multi"):
+            with self.subTest(layout=layout), tempfile.TemporaryDirectory() as directory:
+                source, target = Path(directory) / "source", Path(directory) / "target"
+                source.mkdir()
+                demo.write_json(source / "config.json", {})
+                first = "model.safetensors" if layout != "indexed-multi" else "model-1.safetensors"
+                tensors = {
+                    first: [("bf", "BF16", struct.pack("<2H", 0x3f80, 0xbf80)),
+                            ("fp", "F32", struct.pack("<f", 0.25))],
+                    "unimodel_aux.safetensors": [("aux", "F32", struct.pack("<f", -2.5))],
+                }
+                if layout == "indexed-multi":
+                    tensors["model-2.safetensors"] = [("other", "BF16", struct.pack("<H", 0x4000))]
+                    tensors[first].append(("not_indexed", "F32", struct.pack("<f", 100)))
+                weight_map, shards, source_payload = {}, {}, 0
+                for filename, entries in tensors.items():
+                    header, payload = {}, b""
+                    for name, dtype, data in entries:
+                        header[name] = {"dtype": dtype, "shape": [len(data) // (2 if dtype == "BF16" else 4)],
+                                        "data_offsets": [len(payload), len(payload) + len(data)]}
+                        payload += data
+                        if filename != "unimodel_aux.safetensors" and name != "not_indexed":
+                            weight_map[name] = filename
+                            source_payload += len(data)
+                    encoded = json.dumps(header).encode()
+                    content = struct.pack("<Q", len(encoded)) + encoded + payload
+                    (source / filename).write_bytes(content)
+                    shards[filename] = {"bytes": len(content), "sha256": hashlib.sha256(content).hexdigest()}
+                manifest = {"schema": "wepm-nvidia-task-slots-v1", "shards": shards, "note": "preserve"}
+                demo.write_json(source / "export_complete.json", manifest)
+                if layout != "unindexed":
+                    demo.write_json(source / "model.safetensors.index.json",
+                                    {"metadata": {"total_size": source_payload, "note": "preserve"},
+                                     "weight_map": weight_map})
+                before = {path.name: path.read_bytes() for path in source.iterdir()}
+                record = prepare_cpu.prepare(source, target)
+                prepared = json.loads((target / "export_complete.json").read_text())
+                self.assertEqual(prepared["schema"], manifest["schema"])
+                self.assertEqual(prepared["note"], "preserve")
+                for filename in tensors:
+                    actual = (target / filename).read_bytes()
+                    self.assertEqual(prepared["shards"][filename],
+                                     {"bytes": len(actual), "sha256": hashlib.sha256(actual).hexdigest()})
+                for weight in record["weights"]:
+                    self.assertEqual(weight["source_sha256"], hashlib.sha256(before[weight["file"]]).hexdigest())
+                    self.assertEqual(weight["target_sha256"], prepared["shards"][weight["file"]]["sha256"])
+                self.assertEqual({path.name: path.read_bytes() for path in source.iterdir()}, before)
+                index_path = target / "model.safetensors.index.json"
+                if layout == "unindexed":
+                    self.assertFalse(index_path.exists())
+                else:
+                    index = json.loads(index_path.read_text())
+                    self.assertEqual(index["weight_map"], weight_map)
+                    self.assertEqual(index["metadata"],
+                                     {"total_size": 16 if layout == "indexed-multi" else 12, "note": "preserve"})
+
     def test_preparation_refuses_existing_or_nested_target(self):
         import prepare_cpu
         with tempfile.TemporaryDirectory() as directory:
