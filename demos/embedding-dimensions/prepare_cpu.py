@@ -5,9 +5,11 @@ import argparse
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import shutil
 import struct
+import tempfile
 
 import numpy as np
 
@@ -81,25 +83,33 @@ def repack(path, destination):
 
 
 def prepare(source, target):
-    source, target = Path(source).expanduser().resolve(), Path(target).expanduser().resolve()
+    source, target = Path(source).expanduser().resolve(), Path(target).expanduser()
     if not source.is_dir() or not (source / "config.json").is_file():
         raise ValueError("source must be a complete local release checkpoint")
-    if source == target or source in target.parents or target.exists():
+    resolved_target = target.resolve()
+    if source == resolved_target or source in resolved_target.parents or os.path.lexists(target):
         raise ValueError("target must be a new directory outside the source")
+    target = resolved_target
     weights = sorted(source.glob("*.safetensors"))
     if not weights:
         raise ValueError("source contains no safetensors weights")
-    target.mkdir(parents=True)
+    target.parent.mkdir(parents=True, exist_ok=True)
     results = []
-    for path in sorted(source.iterdir()):
-        if path in weights:
-            record = repack(path, target / path.name)
-            results.append(record)
-            print(json.dumps(record), flush=True)
-        elif path.is_file():
-            shutil.copy2(path, target / path.name)
-        elif path.name == "runtime_sources":
-            shutil.copytree(path, target / path.name)
+    with tempfile.TemporaryDirectory(dir=target.parent, prefix=f".{target.name}.tmp-") as directory:
+        staging = Path(directory)
+        for path in sorted(source.iterdir()):
+            if path in weights:
+                record = repack(path, staging / path.name)
+                results.append(record)
+                print(json.dumps(record), flush=True)
+            elif path.is_file():
+                shutil.copy2(path, staging / path.name)
+            elif path.name == "runtime_sources":
+                shutil.copytree(path, staging / path.name)
+        # The caller must keep this path exclusive through the check and rename.
+        if os.path.lexists(target):
+            raise FileExistsError(f"target appeared during preparation: {target}")
+        staging.rename(target)
     return {"method": "Finite BF16 -> FP32 via uint32(bits) << 16; F32 copied unchanged; "
                       "every element checked, source chunks <= 4 MiB. No model is loaded.",
             "weights": results}

@@ -316,5 +316,186 @@ class CpuPreparationTests(unittest.TestCase):
                 prepare_cpu.repack(source, base / "target.safetensors")
 
 
+class CpuPreparationRecoveryTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.base = Path(self.temp.name).resolve()
+        self.source = self.base / "source"
+        self.source.mkdir()
+        self.target = self.base / "target"
+        (self.source / "config.json").write_text("{}")
+        (self.source / "tokenizer.json").write_bytes(b"synthetic tokenizer")
+        runtime = self.source / "runtime_sources"
+        runtime.mkdir()
+        (runtime / "example.py").write_text("# synthetic runtime source\n")
+
+    def write_weight(self, name, bits):
+        import struct
+        header = json.dumps({"x": {"dtype": "BF16", "shape": [1],
+                                   "data_offsets": [0, 2]}}).encode()
+        (self.source / name).write_bytes(struct.pack("<Q", len(header)) + header
+                                        + struct.pack("<H", bits))
+
+    def source_bytes(self):
+        return {str(path.relative_to(self.source)): path.read_bytes()
+                for path in self.source.rglob("*") if path.is_file()}
+
+    def assert_no_staging(self, *extra_names):
+        self.assertEqual(sorted(path.name for path in self.base.iterdir()),
+                         sorted(["source", *extra_names]))
+
+    def test_failed_conversion_can_retry_same_target_after_source_is_fixed(self):
+        import prepare_cpu
+        from safetensors.numpy import load_file
+        self.write_weight("a-good.safetensors", 0x3f80)
+        self.write_weight("z-bad.safetensors", 0x7f80)
+        before = self.source_bytes()
+        with self.assertRaisesRegex(ValueError, "nonfinite"):
+            prepare_cpu.prepare(self.source, self.target)
+        self.assertFalse(self.target.exists())
+        self.assertEqual(self.source_bytes(), before)
+        self.assert_no_staging()
+
+        self.write_weight("z-bad.safetensors", 0xbf80)
+        repaired = self.source_bytes()
+        record = prepare_cpu.prepare(self.source, self.target)
+        self.assertEqual(len(record["weights"]), 2)
+        for name, value in (("a-good.safetensors", 1), ("z-bad.safetensors", -1)):
+            np.testing.assert_array_equal(load_file(str(self.target / name))["x"], [value])
+        for name in ("config.json", "tokenizer.json", "runtime_sources/example.py"):
+            self.assertEqual((self.target / name).read_bytes(), repaired[name])
+        self.assertEqual(self.source_bytes(), repaired)
+        self.assert_no_staging("target")
+
+    def test_copy_failure_cleans_only_this_attempts_staging(self):
+        import prepare_cpu
+        self.write_weight("a-good.safetensors", 0x3f80)
+        unrelated = self.base / ".target.tmp-unrelated"
+        unrelated.mkdir()
+        (unrelated / "keep").write_bytes(b"another attempt owns this")
+        before = self.source_bytes()
+        with patch.object(prepare_cpu.shutil, "copy2", side_effect=OSError("injected copy failure")):
+            with self.assertRaisesRegex(OSError, "injected copy failure"):
+                prepare_cpu.prepare(self.source, self.target)
+        self.assertFalse(self.target.exists())
+        self.assertEqual(self.source_bytes(), before)
+        self.assertEqual((unrelated / "keep").read_bytes(), b"another attempt owns this")
+        self.assert_no_staging(unrelated.name)
+
+    def test_interrupted_conversion_cleans_staging(self):
+        import prepare_cpu
+        self.write_weight("weight.safetensors", 0x3f80)
+        before = self.source_bytes()
+        with patch.object(prepare_cpu, "repack", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                prepare_cpu.prepare(self.source, self.target)
+        self.assertFalse(self.target.exists())
+        self.assertEqual(self.source_bytes(), before)
+        self.assert_no_staging()
+
+    def test_existing_directory_file_and_symlink_targets_are_preserved(self):
+        import prepare_cpu
+        self.write_weight("weight.safetensors", 0x3f80)
+        empty = self.base / "empty"
+        empty.mkdir()
+        existing = self.base / "existing"
+        existing.mkdir()
+        (existing / "keep").write_bytes(b"preserve existing data")
+        existing_file = self.base / "existing-file"
+        existing_file.write_bytes(b"preserve existing file")
+        existing_link = self.base / "existing-link"
+        existing_link.symlink_to(existing, target_is_directory=True)
+        dangling_link = self.base / "dangling-link"
+        dangling_link.symlink_to(self.base / "missing", target_is_directory=True)
+        before = self.source_bytes()
+        for target in (empty, existing, existing_file, existing_link, dangling_link):
+            with self.subTest(target=target.name), self.assertRaisesRegex(ValueError, "new directory"):
+                prepare_cpu.prepare(self.source, target)
+        self.assertEqual(list(empty.iterdir()), [])
+        self.assertEqual((existing / "keep").read_bytes(), b"preserve existing data")
+        self.assertEqual(existing_file.read_bytes(), b"preserve existing file")
+        self.assertEqual(existing_link.readlink(), existing)
+        self.assertEqual(dangling_link.readlink(), self.base / "missing")
+        self.assertEqual(self.source_bytes(), before)
+        self.assert_no_staging("empty", "existing", "existing-file", "existing-link", "dangling-link")
+
+    def test_same_or_nested_target_keeps_source_unchanged(self):
+        import prepare_cpu
+        self.write_weight("weight.safetensors", 0x3f80)
+        before = self.source_bytes()
+        for target in (self.source, self.source / "child"):
+            with self.subTest(target=target), self.assertRaisesRegex(ValueError, "new directory"):
+                prepare_cpu.prepare(self.source, target)
+        self.assertEqual(self.source_bytes(), before)
+        self.assertFalse((self.source / "child").exists())
+        self.assert_no_staging()
+
+    def test_empty_target_appearing_during_conversion_is_not_replaced(self):
+        import prepare_cpu
+        self.write_weight("weight.safetensors", 0x3f80)
+        before = self.source_bytes()
+        repack = prepare_cpu.repack
+        created_inode = []
+
+        def create_conflict(path, destination):
+            record = repack(path, destination)
+            self.assertEqual(destination.parent.parent, self.target.parent)
+            self.assertNotEqual(destination.parent, self.target)
+            self.assertFalse(self.target.exists())
+            self.target.mkdir()
+            created_inode.append(self.target.stat().st_ino)
+            return record
+
+        with patch.object(prepare_cpu, "repack", side_effect=create_conflict):
+            with self.assertRaises(FileExistsError):
+                prepare_cpu.prepare(self.source, self.target)
+        self.assertEqual(self.target.stat().st_ino, created_inode[0])
+        self.assertEqual(list(self.target.iterdir()), [])
+        self.assertEqual(self.source_bytes(), before)
+        self.assert_no_staging("target")
+
+    def test_nonempty_file_and_symlink_conflicts_before_publish_are_preserved(self):
+        import prepare_cpu
+        self.write_weight("weight.safetensors", 0x3f80)
+        before = self.source_bytes()
+        repack = prepare_cpu.repack
+        for kind in ("directory", "file", "symlink"):
+            target = self.base / f"late-{kind}"
+
+            def create_conflict(path, destination):
+                record = repack(path, destination)
+                if kind == "directory":
+                    target.mkdir()
+                    (target / "keep").write_bytes(b"preserve late directory")
+                elif kind == "file":
+                    target.write_bytes(b"preserve late file")
+                else:
+                    target.symlink_to(self.base / "missing", target_is_directory=True)
+                return record
+
+            with self.subTest(kind=kind):
+                with patch.object(prepare_cpu, "repack", side_effect=create_conflict):
+                    with self.assertRaises(FileExistsError):
+                        prepare_cpu.prepare(self.source, target)
+        self.assertEqual((self.base / "late-directory" / "keep").read_bytes(),
+                         b"preserve late directory")
+        self.assertEqual((self.base / "late-file").read_bytes(), b"preserve late file")
+        self.assertEqual((self.base / "late-symlink").readlink(), self.base / "missing")
+        self.assertEqual(self.source_bytes(), before)
+        self.assert_no_staging("late-directory", "late-file", "late-symlink")
+
+    def test_rename_failure_cleans_staging_without_creating_target(self):
+        import prepare_cpu
+        self.write_weight("weight.safetensors", 0x3f80)
+        before = self.source_bytes()
+        with patch.object(Path, "rename", side_effect=OSError("injected rename failure")):
+            with self.assertRaisesRegex(OSError, "injected rename failure"):
+                prepare_cpu.prepare(self.source, self.target)
+        self.assertFalse(self.target.exists())
+        self.assertEqual(self.source_bytes(), before)
+        self.assert_no_staging()
+
+
 if __name__ == "__main__":
     unittest.main()
