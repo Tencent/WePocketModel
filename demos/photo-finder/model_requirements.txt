@@ -1,0 +1,13 @@
+# 官方 tencent/WePocketModel1.0-4B-MLX 仓库 requirements.txt 的本地镜像
+# 内容与模型仓库内 runtime 依赖完全一致，用于在模型下载前先行安装验证
+mlx==0.32.4
+mlx-lm==0.32.2
+mlx-vlm==0.8.1
+transformers==5.24.1
+tokenizers==0.23.3
+numpy==2.5.5
+Pillow==12.3.0
+pillow-heif==1.1.1
+safetensors==0.8.0
+huggingface_hub==2.4.0
+Jinja2==3.1.6

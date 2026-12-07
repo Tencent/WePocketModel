@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a0d13">
+  <title>PhotoFinder</title>
+  <link rel="manifest" href="/static/manifest.json">
+  <link rel="icon" href="/static/icon-512.png">
+  <link rel="apple-touch-icon" href="/static/icon-512.png">
+  <link rel="stylesheet" href="/static/style.css?v=32">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">
+        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="10.5" cy="10.5" r="6.5" stroke="white" stroke-width="2.2"/>
+          <path d="M15.5 15.5L20.5 20.5" stroke="white" stroke-width="2.4" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-name">PhotoFinder</div>
+        <div class="sub">本地图像检索</div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <div class="model-control">
+        <label class="model-label">模型</label>
+        <select id="model-select" class="btn"></select>
+        <button id="btn-model-action" class="btn">加载</button>
+      </div>
+      <div id="progress-card" class="progress-card">
+        <div class="progress-head">
+          <span id="progress-label">就绪</span>
+          <span id="progress-num"></span>
+        </div>
+        <div class="progress-track"><div id="progress-bar" class="progress-bar"></div></div>
+        <div id="progress-file" class="progress-file"></div>
+      </div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="panel left">
+      <div id="lib-list" class="lib-list">
+        <div class="lib-list-head">
+          <span>项目库</span>
+          <button id="btn-new-lib" class="btn small">
+            <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            新建库
+          </button>
+        </div>
+        <div id="lib-cards" class="lib-cards"></div>
+      </div>
+      <div id="lib-browse" class="lib-browse hidden">
+        <div class="toolbar">
+          <div class="toolbar-row">
+            <button id="btn-back" class="btn small" title="返回库列表">← 库列表</button>
+            <span id="browse-title" class="browse-title"></span>
+            <button id="btn-del-lib" class="btn small" title="删除当前项目库">
+              <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V5a2 2 0 012-2h2a2 2 0 012 2v2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              删除库
+            </button>
+          </div>
+          <div class="toolbar-row">
+            <input id="path-input" type="text"
+                   placeholder="输入图片目录绝对路径，如 /Users/you/Pictures">
+            <button id="btn-scan" class="btn">
+              <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.8"/><path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+              扫描
+            </button>
+            <button id="btn-index" class="btn accent">
+              <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M13 3L5 14h6l-1 7 8-11h-6l1-7z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+              开始建索引
+            </button>
+          </div>
+          <div class="toolbar-row sub">
+            <label>嵌入维度
+              <select id="dim-select"></select>
+            </label>
+            <label class="chk"><input type="checkbox" id="force-check"> 重建全部</label>
+            <span id="scan-info" class="scan-info"></span>
+          </div>
+        </div>
+        <div id="grid" class="grid"></div>
+      </div>
+    </section>
+
+    <div id="splitter" class="splitter" title="拖拽调节左右比例"></div>
+
+    <section class="panel right" id="panel-right">
+      <div class="chat-head">
+        <span>对话检索</span>
+        <div class="chat-session">
+          <select id="session-select" title="切换会话"></select>
+          <button id="btn-new-chat" class="btn small" title="新建对话">
+            <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+          <button id="btn-del-chat" class="btn small" title="删除当前对话">
+            <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V5a2 2 0 012-2h2a2 2 0 012 2v2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+        <span id="chat-status" class="chip">未知</span>
+        <button id="btn-index-all" class="btn accent small hidden" title="用当前模型对所有已记录目录的库重建索引">
+          <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M13 3L5 14h6l-1 7 8-11h-6l1-7z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+          一键重建索引
+        </button>
+      </div>
+      <div id="lib-scope" class="lib-scope"></div>
+      <div id="chat" class="chat"></div>
+      <div class="chat-input">
+        <input id="msg-input" type="text"
+               placeholder="描述想找的图片，或直接追问，例如：海边夕阳 / 第一张图在哪">
+        <button id="btn-send" class="btn primary">
+          <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+          发送
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <div id="modal" class="modal hidden">
+    <div class="modal-body">
+      <img id="modal-img" src="" alt="">
+      <div class="modal-info">
+        <span id="modal-name" class="modal-name"></span>
+        <span id="modal-score"></span>
+        <span id="modal-path" class="modal-path"></span>
+      </div>
+      <button id="modal-close" class="btn">关闭</button>
+    </div>
+  </div>
+
+  <div id="dialog" class="modal hidden">
+    <div class="modal-body dialog-body">
+      <div id="dialog-msg" class="dialog-msg"></div>
+      <input id="dialog-input" class="dialog-input hidden" type="text" placeholder="输入名称">
+      <div class="dialog-btns">
+        <button id="dialog-cancel" class="btn">取消</button>
+        <button id="dialog-ok" class="btn primary">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=37"></script>
+</body>
+</html>
