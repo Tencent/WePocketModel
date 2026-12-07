@@ -67,7 +67,7 @@ The runtime's default CUDA gate is checkpoint bytes plus 2 GiB: about 6.16 GiB f
 
 ## Local calendar and persistence
 
-The home view shows a Monday-first month calendar and the selected day's agenda. Select a date and use 为这一天添加 to create an event. Open an event to edit, delete or download its saved .ics. On the extraction view, 保存到日历 saves the form; subsequent saves update the same event. Choosing another image or running extraction again starts a new record. Standalone export remains available.
+The home view shows a Monday-first month calendar and the selected day's agenda. Click a date number or the cell's blank area to open a new event with that date prefilled and select its agenda; cancelling saves nothing. Arrow keys select dates, and Enter/Space creates an event. Open an existing event to edit, delete or download its saved .ics. On the extraction view, 保存到日历 saves the form; subsequent saves update the same event. Choosing another image or running extraction again starts a new record. Standalone export remains available.
 
 SQLite runs inside the existing Python web process. Events survive browser closure, refresh and server restart. Default files:
 

@@ -106,16 +106,25 @@ function render() {
     const day = localDay(key),
       cell = document.createElement("div");
     cell.className = "month-cell";
+    cell.title = `${key} · 点击添加日程`;
+    cell.onclick = (event) => {
+      // Event chips and the overflow button retain their own actions.
+      if (event.target.closest("button:not(.day-number)")) return;
+      selectDay(key);
+      openEditor();
+    };
     cell.classList.toggle("outside-month", day.getMonth() !== month);
     cell.classList.toggle("selected-day", key === selected);
     const button = text("button", String(day.getDate()), "day-number");
     button.type = "button";
     button.dataset.day = key;
-    button.setAttribute("aria-label", `${key}${key === today ? " 今天" : ""}`);
+    button.setAttribute(
+      "aria-label",
+      `${key}${key === today ? " 今天" : ""}，添加日程`,
+    );
     button.setAttribute("aria-pressed", String(key === selected));
     if (key === today) button.setAttribute("aria-current", "date");
     button.tabIndex = key === selected ? 0 : -1;
-    button.onclick = () => selectDay(key);
     button.onkeydown = (event) => {
       const delta = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[
         event.key

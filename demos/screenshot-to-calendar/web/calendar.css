@@ -76,11 +76,15 @@
   padding: 8px 0 12px;
 }
 .month-cell {
+  cursor: pointer;
   min-height: 106px;
   padding: 7px 5px 5px;
   border-right: 1px solid #e8eef5;
   border-bottom: 1px solid #e8eef5;
   min-width: 0;
+}
+.month-cell:hover {
+  background: #edf3ff;
 }
 .month-cell:nth-child(7n) {
   border-right: 0;

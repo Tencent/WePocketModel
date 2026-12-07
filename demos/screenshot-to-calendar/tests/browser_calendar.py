@@ -45,7 +45,45 @@ def run(browser_path, artifacts):
             page.goto(f"http://127.0.0.1:{port}")
             page.locator("#calendar-status").filter(has_text="已读取").wait_for()
             assert page.locator(".month-cell").count() == 42
-            page.locator("#calendar-new").click()
+            # The whole date cell, including its empty area, creates an event.
+            cell = page.locator('.month-cell:has([data-day="2026-12-08"])')
+            box = cell.bounding_box()
+            cell.click(position={"x": box["width"] - 8, "y": box["height"] - 8})
+            page.locator("#calendar-editor").wait_for(state="visible", timeout=3000)
+            assert page.locator("#cal-start").input_value() == "2026-12-08"
+            assert page.locator("#cal-end").input_value() == "2026-12-08"
+            assert page.locator("#cal-title").input_value() == ""
+            page.locator("#editor-close").click()
+            assert len(server.calendar.backup()["events"]) == 0
+            checks.append(
+                "blank date cell opens prefilled editor without saving on cancel"
+            )
+            # Adjacent-month days and keyboard activation use the same behavior.
+            page.locator('[data-day="2027-01-05"]').click()
+            page.locator("#calendar-editor").wait_for(state="visible")
+            assert page.locator("#cal-start").input_value() == "2027-01-05"
+            page.locator("#editor-close").click()
+            page.locator("#month-prev").click()
+            page.locator("#month-heading").filter(has_text="2026 年 12 月").wait_for()
+            page.locator("#calendar-status").filter(has_text="已读取").wait_for()
+            page.locator('[data-day="2026-12-01"]').focus()
+            page.keyboard.press("ArrowRight")
+            assert not page.locator("#calendar-editor").is_visible()
+            page.keyboard.press("Enter")
+            page.locator("#calendar-editor").wait_for(state="visible")
+            assert page.locator("#cal-start").input_value() == "2026-12-02"
+            page.locator("#editor-close").click()
+            page.locator('[data-day="2026-12-02"]').focus()
+            page.keyboard.press("Space")
+            page.locator("#calendar-editor").wait_for(state="visible")
+            assert page.locator("#cal-end").input_value() == "2026-12-02"
+            page.locator("#editor-close").click()
+            checks.append(
+                "adjacent month and keyboard date activation prefill correct day"
+            )
+            page.locator('[data-day="2026-12-07"]').click()
+            page.locator("#calendar-editor").wait_for(state="visible")
+            assert page.locator("#cal-start").input_value() == "2026-12-07"
             page.locator("#cal-title").fill("持久化测试 <img src=x onerror=alert(1)>")
             page.locator("#cal-start").fill("2026-12-07")
             page.locator("#cal-end").fill("2026-12-08")
@@ -57,18 +95,25 @@ def run(browser_path, artifacts):
             page.reload()
             page.locator("#calendar-status").filter(has_text="已读取").wait_for()
             page.locator('[data-day="2026-12-07"]').click()
+            page.locator("#editor-close").click()
             assert page.locator(".agenda-event").count() == 1
             assert page.locator(".agenda-event img").count() == 0
-            page.locator(".agenda-event").click()
+            page.locator('.month-cell:has([data-day="2026-12-07"]) .event-chip').click()
             page.wait_for_function(
                 "() => !document.querySelector('#calendar-delete').hidden"
             )
             assert page.locator("#cal-notes").input_value() == "重启后仍保留的备注"
+            assert page.locator("#editor-heading").text_content() == "编辑日程"
+            assert len(server.calendar.backup()["events"]) == 1
+            checks.append(
+                "existing event chip edits original event without creating another"
+            )
             checks.append("reload, retained notes and inert user text")
             second = context.new_page()
             second.goto(f"http://127.0.0.1:{port}")
             second.locator("#calendar-status").filter(has_text="已读取").wait_for()
             second.locator('[data-day="2026-12-07"]').click()
+            second.locator("#editor-close").click()
             second.locator(".agenda-event").click()
             second.locator("#cal-title").wait_for(state="visible")
             second.wait_for_function(
@@ -128,8 +173,16 @@ def run(browser_path, artifacts):
             )
             page.set_viewport_size({"width": 390, "height": 844})
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            mobile_cell = page.locator('.month-cell:has([data-day="2026-12-09"])')
+            box = mobile_cell.bounding_box()
+            mobile_cell.click(position={"x": box["width"] - 8, "y": box["height"] - 8})
+            page.locator("#calendar-editor").wait_for(state="visible")
+            assert page.locator("#cal-start").input_value() == "2026-12-09"
+            page.locator("#editor-close").click()
+            page.locator('[data-day="2026-12-07"]').click()
+            page.locator("#editor-close").click()
             page.screenshot(path=str(artifacts / "calendar-mobile.png"), full_page=True)
-            checks.append("desktop and mobile without horizontal overflow")
+            checks.append("desktop and mobile date clicks without horizontal overflow")
             server.shutdown()
             server.server_close()
             thread.join()
