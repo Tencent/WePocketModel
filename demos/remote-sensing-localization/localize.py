@@ -2,10 +2,8 @@
 
 import argparse
 import hashlib
-import io
 import json
 import math
-import sys
 import time
 from pathlib import Path
 
@@ -89,31 +87,22 @@ def parse_keyword(text):
 
 
 class Localizer:
-    def __init__(self, model, lora=None, device="cuda:0", tile_batch_size=8):
+    def __init__(self, model, lora=None, tile_batch_size=8):
         if tile_batch_size < 1:
             raise ValueError("Tile batch size must be positive.")
-        # Reuse the repository runtime when launched by file path from any directory.
-        root = Path(__file__).resolve().parents[2]
-        for path in (root, root / "inference"):
-            if str(path) not in sys.path:
-                sys.path.insert(0, str(path))
-        from runtime import UniModelTransformers
-
-        from finetune.infer.runtime import AdapterRuntime
+        from mlx_backend import MLXBackend
 
         self.model_path = str(model)
         self.lora_path = str(lora) if lora else None
-        self.runtime = AdapterRuntime(UniModelTransformers(model, device=device))
-        if lora:
-            self.runtime.load_adapter(lora, name="remote_sensing", task="embed")
-        self.dim = self.runtime.runtime.config["unimodel_embedding_dim"]
+        self.runtime = MLXBackend(model, lora)
+        self.dim = self.runtime.dim
         self.tile_batch_size = tile_batch_size
         self.cache = None
 
     def encode(self, content, adapter):
         if isinstance(content, str):
             content = [{"type": "text", "text": content}]
-        result = self.runtime.embed(content, dims=[self.dim], lora=adapter)
+        result = self.runtime.embed(content, use_lora=bool(adapter))
         vector = np.asarray(result["embeddings"][str(self.dim)], dtype=np.float32)
         norm = np.linalg.norm(vector)
         if not np.isfinite(vector).all() or norm <= 0:
@@ -121,46 +110,17 @@ class Localizer:
         return vector / norm
 
     def encode_tiles(self, original, boxes, adapter, progress):
-        """Batch independent, equal-length requests without padding or token mixing."""
-        import torch
-        import torch.nn.functional as F
-
-        native = self.runtime.runtime
+        """Encode tiles in bounded batches on Apple Silicon with MLX."""
         vectors = []
-        # Keep one task selection for the complete image. Each tile still uses
-        # WePM's original geometry, MGVB, E slot and multimodal position IDs.
-        with self.runtime._selected("embedding", adapter), torch.inference_mode():
-            for start in range(0, len(boxes), self.tile_batch_size):
-                chunk = boxes[start : start + self.tile_batch_size]
-                groups = {}
-                for index, box in enumerate(chunk):
-                    buffer = io.BytesIO()
-                    original.crop(box).save(buffer, format="PNG", compress_level=0)
-                    _, embeddings, positions, _ = native._prepare_inputs(
-                        [{"type": "image", "bytes": buffer.getvalue()}],
-                        task="embedding",
-                    )
-                    groups.setdefault(embeddings.shape[1], []).append(
-                        (index, embeddings, positions)
-                    )
-                ordered = [None] * len(chunk)
-                for items in groups.values():
-                    hidden = native._last_hidden(
-                        torch.cat([item[1] for item in items], dim=0),
-                        torch.cat([item[2] for item in items], dim=1),
-                    )
-                    projected = F.linear(hidden, native.head).float()
-                    if (
-                        not torch.isfinite(projected).all()
-                        or (projected.norm(dim=-1) == 0).any()
-                    ):
-                        raise ValueError("WePM returned an invalid tile embedding.")
-                    encoded = F.normalize(projected, dim=-1).cpu().numpy()
-                    for item, vector in zip(items, encoded):
-                        ordered[item[0]] = vector
-                vectors.extend(ordered)
-                progress(start + len(chunk), len(boxes))
-        return np.stack(vectors)
+        for start in range(0, len(boxes), self.tile_batch_size):
+            chunk = boxes[start : start + self.tile_batch_size]
+            vectors.append(
+                self.runtime.embed_images(
+                    [original.crop(box) for box in chunk], use_lora=bool(adapter)
+                )
+            )
+            progress(start + len(chunk), len(boxes))
+        return np.concatenate(vectors, axis=0)
 
     def run(
         self,
@@ -198,7 +158,7 @@ class Localizer:
             '{"keyword":"airport","query":"an airport"}.\nUser instruction: ' + instruction
         )
         generated = self.runtime.generate(
-            [{"type": "text", "text": prompt}], max_new_tokens=128, lora=None
+            [{"type": "text", "text": prompt}], max_new_tokens=128
         )
         extracted = parse_keyword(generated["text"])
         progress(0.03, f"Target: {extracted['keyword']} · {extracted['query']}")
@@ -248,6 +208,7 @@ class Localizer:
             **extracted,
             "generation_text": generated["text"],
             "model": self.model_path,
+            "runtime": "mlx",
             "lora": self.lora_path if use_lora else None,
             "image_sha256": digest,
             "image_size": [width, height],
@@ -281,12 +242,11 @@ def main():
     parser.add_argument("--image", required=True)
     parser.add_argument("--instruction", default="Find the bridge")
     parser.add_argument("--output", required=True)
-    parser.add_argument("--device", default="cuda:0")
     parser.add_argument("--tile-sizes", default="256,512,768")
     parser.add_argument("--overlap", type=float, default=0.5)
     parser.add_argument("--tile-batch-size", type=int, default=8)
     args = parser.parse_args()
-    runner = Localizer(args.model, args.lora, args.device, args.tile_batch_size)
+    runner = Localizer(args.model, args.lora, args.tile_batch_size)
     result = runner.run(
         args.image,
         args.instruction,

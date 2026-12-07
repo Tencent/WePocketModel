@@ -1,4 +1,4 @@
-"""Local browser demo. Uses the training environment; no extra web dependency."""
+"""Local MLX browser demo on Apple Silicon; no extra web dependency."""
 
 import argparse
 import json
@@ -25,7 +25,6 @@ def main():
     parser.add_argument(
         "--output", type=Path, default=Path(__file__).resolve().parent / "outputs"
     )
-    parser.add_argument("--device", default="cuda:0")
     parser.add_argument("--tile-batch-size", type=int, default=8)
     parser.add_argument("--port", type=int, default=8770)
     parser.add_argument(
@@ -83,7 +82,7 @@ def main():
             if runner is None:
                 progress(0, "Loading the WePM base model and Embed adapter")
                 runner = Localizer(
-                    args.model, args.lora, args.device, args.tile_batch_size
+                    args.model, args.lora, args.tile_batch_size
                 )
             directory = args.output / ident
             result = runner.run(
