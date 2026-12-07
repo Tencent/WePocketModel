@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>拼到哪了？ · {{ manual.name }}</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f0e6;color:#253c35;font:16px/1.6 "Source Sans 3","Microsoft YaHei",sans-serif}
+main{max-width:1020px;margin:auto;padding:34px 24px 52px}header{border-bottom:2px solid #30463d;padding-bottom:24px}
+h1{font:700 clamp(36px,6vw,65px)/1.2 Georgia,"SimSun",serif;margin:0 0 10px;letter-spacing:-.04em}
+h2{font-size:21px;margin:0 0 10px}p{margin:0 0 12px}button,label.upload{font:inherit;cursor:pointer;background:#fffdf6;color:inherit;border:1px solid #a79f8c;padding:6px 12px;border-radius:5px;display:inline-block}
+.kits{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin:20px 0}
+.kits a{display:flex;align-items:center;gap:7px;padding:5px 9px;background:#fffcf4;border:1px solid #cec7b7;border-radius:6px;text-decoration:none;color:inherit}
+.kits a[aria-current="page"]{border:2px solid #35775e;padding:4px 8px}.kits a:hover{background:#e8eee2}.kits img{width:44px;height:44px;border-radius:3px}
+button:hover,label.upload:hover{border-color:#254737;background:#e8eee2}button:focus-visible,.upload:focus-within{outline:3px solid #367364}
+section.workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;margin:26px 0 30px}
+.panel{background:#fffdf6;border:1px solid #cec7b7;border-radius:10px;padding:20px}
+.photo{width:100%;aspect-ratio:1;object-fit:contain;background:#eae4d5;display:block;border-radius:5px}
+.controls{display:flex;gap:7px;flex-wrap:wrap;margin-top:13px}.upload input{position:absolute;width:1px;height:1px;clip-path:inset(50%)}
+#go{margin-top:14px;background:#294e40;color:white;border:0;padding:9px 20px}#go:disabled{opacity:.6}
+#status{min-height:1.6em;margin-top:8px;color:#58645b}#out img{width:min(100%,260px);display:block;border:1px solid #d9d1bf;border-radius:4px;margin:14px 0}
+ol{list-style:none;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;padding:0;margin:0}
+li{background:#fffdf6;border:2px solid transparent;border-radius:6px;overflow:hidden}li.current{border-color:#b76345}li.next{border-color:#35775e}li img{width:100%;display:block}li span{display:block;padding:6px 9px}
+@media(max-width:650px){main{padding:22px 14px}.panel{padding:13px}section.workspace{grid-template-columns:1fr;gap:12px}ol{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style>
+<main>
+<header><h1>拼到哪了？</h1><p>选一本说明书，拍下手里的半成品，找回上次停下的那一页。</p></header>
+<nav class="kits" aria-label="选择拼装说明书">{% for key, item in manuals.items() %}
+<a href="{{ url_for('index', kit=key) }}" {% if key == kit %}aria-current="page"{% endif %}><img src="{{ url_for('static', filename=item.cover) }}" alt="">{{ item.name }}</a>
+{% endfor %}</nav>
+<section class="workspace">
+<div class="panel"><h2>工作台</h2>
+<img class="photo" id="preview" src="{{ url_for('static', filename=manual.asset('workbench-a.jpg')) }}" alt="{{ manual.name }}待识别的半成品">
+<div class="controls"><button data-sample="a">样例 A</button><button data-sample="b">样例 B</button><label class="upload">上传照片<input id="file" type="file" accept="image/png,image/jpeg,image/webp"></label></div>
+</div>
+<div class="panel"><h2>接下来怎么拼</h2><div id="out">选择样例，或上传一张能看清{{ manual.name }}各个部件的照片。</div>
+<button id="go">找回步骤</button><p role="status" id="status"></p></div>
+</section>
+<h2>{{ manual.name }}说明书</h2><ol>{% for page in pages %}
+<li id="card-{{ loop.index }}"><img src="{{ url_for('static', filename=manual.asset('step-' ~ loop.index ~ '.png')) }}" alt="第 {{ loop.index }} 步的完成状态"><span>{{ loop.index }} · {{ page[0] }}</span></li>{% endfor %}</ol>
+<footer><small>部分图稿改编自 <a href="https://github.com/twitter/twemoji/tree/v14.0.2">Twemoji</a>，由 Twitter 及贡献者按 <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> 授权。</small></footer>
+</main>
+<script>
+const pages={{ pages|tojson }};
+const kit={{ kit|tojson }}, kitName={{ manual.name|tojson }}, assetBase={{ ('/assets/' ~ manual.folder)|tojson }};
+const preview=document.querySelector('#preview'), file=document.querySelector('#file');
+const go=document.querySelector('#go'), out=document.querySelector('#out'), statusLine=document.querySelector('#status');
+let sample='a', localURL=null, version=0;
+function reset(){
+  version++; out.replaceChildren('选好照片后，点击“找回步骤”。'); statusLine.textContent='';
+  document.querySelectorAll('li').forEach(card=>card.className='');
+  if(localURL){URL.revokeObjectURL(localURL);localURL=null;}
+}
+document.querySelectorAll('[data-sample]').forEach(button=>button.onclick=()=>{
+  reset(); sample=button.dataset.sample; file.value=''; preview.src=assetBase+'workbench-'+sample+'.jpg';
+});
+file.onchange=()=>{
+  if(!file.files.length)return;
+  reset();sample=null;localURL=URL.createObjectURL(file.files[0]);preview.src=localURL;
+};
+function showPage(n, manual=false){
+  document.querySelectorAll('li').forEach(card=>card.className='');
+  document.querySelector('#card-'+n).className='current';
+  const title=document.createElement('strong');
+  title.textContent=(manual?'你确认已完成第 ':'当前匹配第 ')+n+' 步 · '+pages[n-1][0];
+  out.replaceChildren(title);
+  const detail=document.createElement('p');
+  if(n===pages.length){
+    detail.textContent='已到最后一页，'+kitName+'拼完了。';
+    out.append(detail);
+    return;
+  }
+  document.querySelector('#card-'+(n+1)).className='next';
+  const img=new Image();img.src=assetBase+'step-'+(n+1)+'.png';img.alt='下一步的完成示意图';
+  detail.textContent='下一步：'+pages[n][1];
+  const confirm=document.createElement('button');
+  confirm.textContent='我已经装好'+pages[n][0]+'了';
+  confirm.onclick=()=>showPage(n+1,true);
+  out.append(img,detail,confirm);
+}
+go.onclick=async()=>{
+  const at=version,data=new FormData();
+  data.set('kit',kit);
+  if(sample)data.set('sample',sample);else data.set('photo',file.files[0]);
+  go.disabled=true;statusLine.textContent='正在本机比对，首次运行需要加载模型和说明书。';
+  try{
+    const res=await fetch('/match',{method:'POST',body:data});
+    if(!res.ok){const msg=await res.json().catch(()=>({}));throw Error(msg.error || '处理失败，请查看运行窗口。');}
+    const result=await res.json(); if(at!==version)return;
+    document.querySelectorAll('li').forEach(card=>card.className='');
+    const n=result.page;
+    if(n===null){out.replaceChildren('这张照片无法匹配当前说明书。请确认选对作品，再正面拍一次。');}
+    else{showPage(n);}
+    statusLine.textContent='检索到的候选页：'+result.candidates.join('、');
+  }catch(e){if(at===version)statusLine.textContent=e.message;}
+  finally{go.disabled=false;}
+};
+</script></html>
