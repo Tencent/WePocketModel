@@ -51,7 +51,7 @@ python prepare_cpu.py \
   --verification /path/to/fp32-verification.json
 ```
 
-Choose a new target directory outside the source. The helper streams tensor data in bounded chunks, rejects nonfinite values, checks exact BF16-to-FP32 bit expansion, and records SHA-256 digests. Keep and pass the original source model ID and immutable revision, plus the prepared target path. The prepared files are a derived local representation, **not byte-for-byte release files**; the demo hashes their actual contents for cache provenance. Only use a checkpoint whose source and license terms you have verified. The helper does not download anything.
+Choose a new target directory outside the source. The helper streams tensor data in bounded chunks, rejects nonfinite values, checks exact BF16-to-FP32 bit expansion, and records source and target SHA-256 digests in the separate verification report. It refreshes the prepared completion manifest with the target weight files' byte sizes and digests, including auxiliary weights. If a weight index is present, its `metadata.total_size` counts only the indexed target tensor payload, excluding auxiliary weights and file headers. Other metadata and the index's tensor-to-shard mapping are preserved. Keep and pass the original source model ID and immutable revision, plus the prepared target path. The prepared files are a derived local representation, **not byte-for-byte release files**; the demo hashes their actual contents for cache provenance. Only use a checkpoint whose source and license terms you have verified. The helper does not download anything.
 
 After activating the environment, obtain the pinned release if it is not already local (the download command needs network access). Replace the example paths with your own storage locations; keep both model directories outside the source tree or under ignored `output/`:
 
@@ -128,7 +128,7 @@ python -m unittest discover -s demos/embedding-dimensions -p 'test_*.py' -v
 python demos/embedding-dimensions/run.py --check-inputs
 ```
 
-The 20 tests cover hand-computed metrics, high-dimensional scores checked against independent scalar sums with numerical warnings treated as errors, ties, malformed dimensions/inputs, sample integrity, cache invalidation/reuse, checkpoint-content fingerprints, exact FP32 preparation and a fake-runtime call-count contract. The tests verify orchestration under a test double separately from the real inference result. The preparation tests also parse the output using the pinned Safetensors library.
+The 21 tests cover hand-computed metrics, high-dimensional scores checked against independent scalar sums with numerical warnings treated as errors, ties, malformed dimensions/inputs, sample integrity, cache invalidation/reuse, checkpoint-content fingerprints, exact FP32 preparation, prepared-checkpoint manifest/index consistency and a fake-runtime call-count contract. The tests verify orchestration under a test double separately from the real inference result. The preparation tests also parse the output using the pinned Safetensors library.
 
 The initial real run exposed NumPy matmul warnings for finite normalized vectors. All 243 scores and rankings were independently checked; the largest score difference from Python `math.fsum` was about 1.24e-6 and rankings agreed. The evaluator now uses a generic float64 accumulation over stored float32 vectors, avoiding that platform matmul path. This numerical change does not alter model embeddings or the metric definitions. The platform warning's underlying cause was not established.
 
