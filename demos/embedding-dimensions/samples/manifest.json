@@ -1,0 +1,24 @@
+{
+  "images": [
+    {"id": "sunset_beach", "path": "images/sunset_beach.ppm"},
+    {"id": "day_beach", "path": "images/day_beach.ppm"},
+    {"id": "snowy_mountain", "path": "images/snowy_mountain.ppm"},
+    {"id": "dense_forest", "path": "images/dense_forest.ppm"},
+    {"id": "light_forest", "path": "images/light_forest.ppm"},
+    {"id": "night_city", "path": "images/night_city.ppm"},
+    {"id": "day_city", "path": "images/day_city.ppm"},
+    {"id": "red_flower", "path": "images/red_flower.ppm"},
+    {"id": "yellow_flower", "path": "images/yellow_flower.ppm"}
+  ],
+  "queries": [
+    {"id": "beach", "text": "A beach with sand and the sea.", "relevant": ["sunset_beach", "day_beach"]},
+    {"id": "sunset", "text": "A beach with an orange sky at sunset.", "relevant": ["sunset_beach"]},
+    {"id": "snow", "text": "Snow covered mountain peaks.", "relevant": ["snowy_mountain"]},
+    {"id": "forest", "text": "A forest of green trees.", "relevant": ["dense_forest", "light_forest"]},
+    {"id": "city", "text": "A city skyline with tall buildings.", "relevant": ["night_city", "day_city"]},
+    {"id": "night", "text": "Buildings with glowing windows against a dark night sky.", "relevant": ["night_city"]},
+    {"id": "flowers", "text": "A flower with petals, a stem and green leaves.", "relevant": ["red_flower", "yellow_flower"]},
+    {"id": "red", "text": "A red flower with green leaves.", "relevant": ["red_flower"]},
+    {"id": "yellow", "text": "A yellow flower with green leaves.", "relevant": ["yellow_flower"]}
+  ]
+}
