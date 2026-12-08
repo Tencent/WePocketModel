@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WePM · Chest Assistant</title>
+<style>
+:root{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#183431;background:#f5f8f7;font-size:15px}
+*{box-sizing:border-box}body{margin:0}button,input,textarea{font:inherit}
+header{height:74px;background:#fff;border-bottom:1px solid #dce6e2;padding:0 36px;display:flex;align-items:center;justify-content:space-between}
+.brand{font-size:24px;font-weight:750;letter-spacing:-1px}.brand span{font-size:12px;letter-spacing:2px;font-weight:500;color:#718b83;margin-left:20px}
+main{max-width:1350px;margin:auto;padding:32px}
+button{cursor:pointer;background:#fff;border:1px solid #d8e5de;border-radius:8px;color:#28513f;padding:10px 13px}
+button:hover{background:#eef6f2}button:disabled{opacity:.5;cursor:wait}button:focus-visible,.upload:focus-within{outline:2px solid #398b70;outline-offset:3px}
+
+
+.layout{display:grid;grid-template-columns:340px 1fr;gap:24px;align-items:start}.card{background:#fff;border:1px solid #dce6e2;border-radius:14px;overflow:hidden}.input-card{padding:22px}
+.step{font-size:11px;letter-spacing:1.5px;color:#82978f;margin-bottom:13px}.upload{display:block;border:1px dashed #a9c2b6;border-radius:9px;background:#f7fbf9;padding:16px;text-align:center;cursor:pointer}.upload strong{display:block;font-size:14px;margin-bottom:6px}.upload small{color:#82958c;font-size:12px}input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+.examples{display:flex;gap:8px;margin:12px 0}.examples button{flex:1;font-size:12px;padding:8px}.examples .active{border-color:#7fb49e;background:#f0f8f4}
+.image-frame{margin:16px 0 10px;aspect-ratio:1;background:#12211c;border-radius:9px;display:flex;align-items:center;justify-content:center;overflow:hidden;color:#98aaa2;font-size:13px}.image-frame img{width:100%;height:100%;object-fit:contain}
+.model-options{margin-top:20px}.model-options summary{font-size:12px;color:#668176;cursor:pointer}.model-select{display:flex;border:1px solid #d8e5de;border-radius:9px;padding:4px;gap:4px;margin-top:12px}.model-select button{flex:1;border:0;font-size:12px}.model-select .active{background:#e3f2eb;color:#12674c}
+.primary{width:100%;background:#176c54;color:#fff;border:0;font-weight:650;padding:13px}.primary:hover{background:#11583f}#status{color:#668176;font-size:12px;line-height:1.6;margin-top:12px;min-height:20px}.error{color:#b43e36!important}
+.right{display:grid;gap:20px}.cardhead{padding:18px 23px;border-bottom:1px solid #e4ece8;font-size:14px;font-weight:650}
+.prediction{padding:21px 24px}.finding{font-size:28px;font-weight:650;color:#176c54;line-height:1.3}.empty-result{padding:28px 24px;color:#7a9085;font-size:14px;line-height:1.6}.empty-result button{display:block;margin-top:16px}.candidate-details{margin-top:24px}.candidate-details summary{font-size:12px;color:#668176;cursor:pointer}.candidates{list-style:none;padding:0;margin:14px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 20px}.candidates li{display:flex;justify-content:space-between;gap:10px;font-size:12px;padding:7px 0;border-bottom:1px solid #eef3f0}.candidate-answer{color:#82958b;white-space:nowrap}.candidate-answer.selected{color:#176c54;font-weight:650}
+.chat-body{padding:22px 24px 0;max-height:310px;overflow-y:auto;display:flex;flex-direction:column;gap:15px}.bubble{max-width:94%;font-size:14px;line-height:1.75;white-space:pre-wrap;word-break:break-word;padding:14px 17px;border-radius:11px;background:#f1f6f3;color:#315345}.bubble.user{align-self:flex-end;background:#176c54;color:#fff}.role{font-size:10px;letter-spacing:1px;font-weight:650;opacity:.6;display:block;margin-bottom:4px}.writing{font-size:12px;color:#7e9589;padding:4px 0}
+.suggestions{display:flex;gap:8px;flex-wrap:wrap;padding:18px 23px 12px}.suggestions button{font-size:11px;padding:7px 10px;color:#6c8879;text-align:left}
+.composer{margin:0 23px 22px;border:1px solid #d7e3dc;border-radius:10px;padding:10px;display:flex;gap:10px;align-items:flex-end}.composer:focus-within{border-color:#7fb49e}textarea{width:100%;resize:vertical;min-height:59px;max-height:160px;border:0;outline:0;font-size:13px;line-height:1.6;padding:4px;background:transparent;color:#244e3d}.composer button{background:#176c54;color:white;border:0;font-size:12px;padding:11px 18px}.note{font-size:11px;color:#82978a;line-height:1.7;margin:0}[hidden]{display:none!important}
+@media(max-width:850px){header{padding:0 20px}.brand span{margin-left:14px;font-size:10px;letter-spacing:1px}main{padding:23px 16px}.layout{grid-template-columns:1fr}.image-frame{max-width:300px;margin:16px auto}}
+@media(max-width:500px){.candidates{grid-template-columns:1fr}}
+
+.examples{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.examples button{padding:4px}.examples img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:4px}.examples span{display:block;font-size:10px;padding:4px 0}.image-frame{max-width:260px;margin:16px auto 10px}
+</style>
+</head>
+<body>
+<header><div class="brand">WePM<span>CHEST ASSISTANT</span></div></header>
+<main>
+<div class="layout">
+<aside class="card input-card">
+<div class="step">CHEST X-RAY</div>
+<label class="upload" for="upload"><strong>Upload a chest X-ray</strong><small>JPG · PNG · WebP</small></label>
+<input id="upload" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Upload a chest X-ray">
+<div id="examples" class="examples"></div>
+<div class="image-frame"><img id="viewer" alt="Chest X-ray" hidden><span id="image-placeholder">Choose an image</span></div>
+<details class="model-options"><summary>Model options</summary>
+<div class="model-select"><button id="lora" class="active">Chest model</button><button id="base">General model</button></div>
+</details>
+<div id="status" role="status" aria-live="polite" hidden></div>
+</aside>
+<div class="right">
+<section class="card">
+<div class="cardhead">Image review</div>
+<div id="prediction-empty" class="empty-result" role="status"><span id="review-message">Upload a chest X-ray or choose an example.</span><button id="retry" hidden>Try again</button></div>
+<div id="prediction" class="prediction" aria-live="polite" hidden>
+<div class="step">TOP MATCH</div>
+<div id="finding" class="finding"></div>
+<details class="candidate-details"><summary>All categories</summary><ul id="candidates" class="candidates"></ul></details>
+</div>
+</section>
+<section id="chat-card" class="card" hidden><div class="cardhead">Continue the conversation</div>
+<div id="chat" class="chat-body" hidden></div>
+<div id="suggestions" class="suggestions"></div>
+<form id="chat-form" class="composer"><textarea id="question" maxlength="1500" aria-label="Ask a follow-up question" placeholder="Ask about the results or describe symptoms…" disabled></textarea><button id="send" disabled>Send</button></form>
+</section>
+<p class="note">For reference only. Not a medical diagnosis.</p>
+</div></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let config = null, selected = null, useLora = true;
+let session = null, running = false, pendingQuestion = '';
+async function request(url, options) {
+  const response = await fetch(url, options), data = await response.json();
+  if (!response.ok) throw Error(data.error || response.statusText);
+  return data;
+}
+function status(text, error = false) {
+  $('status').textContent = text; $('status').hidden = !text;
+  $('status').classList.toggle('error', error);
+}
+function renderChat() {
+  $('chat').replaceChildren();
+  const messages = session ? [...session.messages] : [];
+  if (pendingQuestion) messages.push({role:'user', content:pendingQuestion});
+  $('chat').hidden = !messages.length;
+  for (const item of messages) {
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble' + (item.role === 'user' ? ' user' : '');
+    const role = document.createElement('span'); role.className = 'role';
+    role.textContent = item.role === 'user' ? 'YOU' : 'WEPM';
+    bubble.append(role, document.createTextNode(item.content)); $('chat').append(bubble);
+  }
+  if (messages.length && running) {
+    const writing = document.createElement('div'); writing.className = 'writing';
+    writing.textContent = 'Preparing a reply…'; $('chat').append(writing);
+  }
+  $('chat').scrollTop = $('chat').scrollHeight;
+}
+function clearResult() {
+  session = null; pendingQuestion = ''; $('question').value = '';
+  $('prediction').hidden = true; $('chat-card').hidden = true;
+  $('prediction-empty').hidden = false; $('retry').hidden = true;
+  $('review-message').textContent = 'Upload a chest X-ray or choose an example.';
+  $('question').disabled = true; $('send').disabled = true;
+  renderChat(); updateSuggestions();
+}
+function selectImage(image) {
+  selected = image; $('viewer').src = image.url; $('viewer').hidden = false;
+  $('image-placeholder').hidden = true; clearResult();
+  document.querySelectorAll('#examples button').forEach(b => b.classList.toggle('active', b.dataset.id === image.id));
+  status('');
+}
+function updateSuggestions() {
+  $('suggestions').replaceChildren();
+  for (const text of ['Explain these results', 'What information would help?']) {
+    const button = document.createElement('button'); button.textContent = text;
+    button.disabled = running || !session;
+    button.onclick = () => { $('question').value = text; $('question').focus(); };
+    $('suggestions').append(button);
+  }
+}
+function setModel(value) {
+  if (running || useLora === value) return;
+  useLora = value; $('lora').classList.toggle('active', value); $('base').classList.toggle('active', !value);
+  clearResult(); status(''); if (selected) analyzeSelected();
+}
+function busy(value) {
+  running = value;
+  for (const id of ['retry', 'upload', 'base']) $(id).disabled = value;
+  $('lora').disabled = value || !config.has_lora;
+  document.querySelectorAll('#examples button').forEach(b => b.disabled = value);
+  $('question').disabled = value || !session; $('send').disabled = value || !session;
+  updateSuggestions();
+}
+function showSession(value) {
+  session = value;
+  selected = {id:value.image, url:'/images/' + value.image, name:'Current image'};
+  $('viewer').src = selected.url; $('viewer').hidden = false; $('image-placeholder').hidden = true;
+  document.querySelectorAll('#examples button').forEach(b => b.classList.toggle('active', b.dataset.id === selected.id));
+  const prediction = value.prediction;
+  useLora = prediction.use_lora;
+  $('lora').classList.toggle('active', useLora); $('base').classList.toggle('active', !useLora);
+  $('prediction-empty').hidden = true;
+  $('prediction').hidden = false; $('chat-card').hidden = false;
+  $('finding').textContent = prediction.label; $('candidates').replaceChildren();
+  for (const item of prediction.results) {
+    const row = document.createElement('li'), name = document.createElement('span'), answer = document.createElement('span');
+    name.textContent = item.label;
+    const top = item.condition === prediction.condition;
+    answer.className = 'candidate-answer' + (top ? ' selected' : '');
+    answer.textContent = top ? 'Top match' : '';
+    row.append(name, answer); $('candidates').append(row);
+  }
+  renderChat();
+}
+async function poll() {
+  try {
+    while (true) {
+      const state = await request('/api/status');
+      status(state.status === 'error' ? state.message : '', state.status === 'error');
+      if (state.status === 'running' && !state.session) $('review-message').textContent = 'Reviewing image…';
+      if (state.status !== 'running') { running = false; pendingQuestion = ''; }
+      if (state.session) showSession(state.session);
+      if (state.status === 'error' && !session) {
+        $('review-message').textContent = 'The image review could not be completed.'; $('retry').hidden = !selected;
+      }
+      if (state.status !== 'running') break;
+      await new Promise(resolve => setTimeout(resolve, 850));
+    }
+  } catch (error) {
+    status(error.message, true);
+    if (!session) { $('review-message').textContent = 'The image review could not be completed.'; $('retry').hidden = !selected; }
+  }
+  finally { pendingQuestion = ''; busy(false); renderChat(); }
+}
+$('base').onclick = () => setModel(false); $('lora').onclick = () => setModel(true);
+async function chooseImage(image) {
+  if (running) return;
+  selectImage(image); await analyzeSelected();
+}
+$('upload').onchange = async () => {
+  const file = $('upload').files[0]; if (!file) return;
+  let image;
+  busy(true); status('Preparing image…');
+  try { image = await request('/api/upload', {method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file}); }
+  catch (error) { status(error.message, true); }
+  finally { $('upload').value = ''; busy(false); }
+  if (image) await chooseImage(image);
+};
+async function analyzeSelected() {
+  if (running) return;
+  if (!selected) return status('Choose an image first.', true);
+  clearResult(); busy(true); status(''); $('review-message').textContent = 'Reviewing image…';
+  try {
+    await request('/api/analyze', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image:selected.id,use_lora:useLora})});
+    await poll();
+  } catch (error) {
+    status(error.message, true); $('review-message').textContent = 'The image review could not be completed.';
+    $('retry').hidden = false; busy(false);
+  }
+}
+$('retry').onclick = analyzeSelected;
+$('chat-form').onsubmit = async event => {
+  event.preventDefault(); const text = $('question').value.trim();
+  if (!text || !session || running) return;
+  busy(true); status('');
+  try {
+    await request('/api/chat', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session:session.id,message:text})});
+    pendingQuestion = text; $('question').value = ''; renderChat(); poll();
+  } catch (error) { status(error.message, true); busy(false); }
+};
+(async () => {
+  try {
+    config = await request('/api/config');
+    for (const image of config.examples) {
+      const button = document.createElement('button'); button.dataset.id = image.id; button.title = image.name;
+      const thumb = document.createElement('img'); thumb.src = image.url; thumb.alt = '';
+      const label = document.createElement('span'); label.textContent = image.name;
+      button.append(thumb, label); button.onclick = () => chooseImage(image); $('examples').append(button);
+    }
+    useLora = config.has_lora;
+    $('lora').classList.toggle('active', useLora); $('base').classList.toggle('active', !useLora);
+    const state = await request('/api/status');
+    if (state.session) { showSession(state.session); status(''); }
+    if (state.status === 'running') { busy(true); poll(); } else busy(false);
+  } catch (error) { status('Cannot connect to service: ' + error.message, true); }
+})();
+</script>
+</body>
+</html>

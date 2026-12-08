@@ -1,0 +1,5 @@
+/.venv
+/data/
+/outputs/
+/adapters/
+/checkpoints/
