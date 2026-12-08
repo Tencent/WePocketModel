@@ -1,0 +1,22 @@
+{
+  "state": "Review the provided frontal chest X-ray image.",
+  "instructions": "Select the most likely finding in this chest X-ray from the candidate list. Select No listed finding when none of the listed findings is present.",
+  "conditions": {
+    "atelectasis": "肺不张",
+    "cardiomegaly": "心脏增大",
+    "effusion": "胸腔积液",
+    "infiltration": "浸润影",
+    "mass": "肿块",
+    "nodule": "结节",
+    "pneumonia": "肺炎",
+    "pneumothorax": "气胸",
+    "consolidation": "实变",
+    "edema": "水肿",
+    "emphysema": "肺气肿",
+    "fibrosis": "纤维化",
+    "pleural thickening": "胸膜增厚",
+    "hernia": "疝",
+    "no_finding": "未见候选异常"
+  },
+  "type": "choice"
+}
