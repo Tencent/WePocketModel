@@ -6,6 +6,8 @@ Use local WePocketModel to extract an activity screenshot into an editable calen
 
 This independent demo uses the repository's Transformers runtime and a Chinese-language web UI with a month calendar and selected-day agenda. Python's built-in SQLite stores saved events; no database service, campus application, map provider or cloud model API is needed.
 
+[View case visualizations](#case-visualizations)
+
 ## Install
 
 From the **repository root**, create a Python 3.12 environment and activate it. Windows calendar persistence requires Python 3.12.4 or newer for private-directory access control.
@@ -109,9 +111,37 @@ An interval may appear in start, end or event-time output, such as 2026年11月1
 
 JSON includes title, location, start, end, all_day, utc_offset, notes and confirmed. Timed values contain an explicit fixed UTC offset. All-day values are dates, with utc_offset null. Clicking download is the explicit export action; the API's confirmed field records that action. No calendar account is modified.
 
+## Case visualizations
+
+These screenshots were captured on 2026-12-08 using live local WePocketModel1.0-2B inference on an RTX 4050 Laptop GPU. Each input is an original fictional notice from [samples/](samples/); output fields were checked against [manifest.json](samples/manifest.json) and were not manually rewritten. The UI is in Chinese. An isolated temporary SQLite database contains only the demonstration events. See [image provenance](docs/images/README.md). These individual cases do not establish general accuracy.
+
+### 1. A notice with a precise event slot
+
+[Lecture input](samples/lecture.png): the activity time is filled as **2027-01-09, 14:00–16:00**, ready to edit, save or export. The registration deadline **2027-01-08, 18:00** remains separate from the activity slot.
+
+![Lecture notice on the left and recognized title, location and editable start/end times on the right](docs/images/case-lecture.png)
+
+### 2. Dates without clocks become an all-day event
+
+[Date-only input](samples/date-only.png): **2027-04-09 through 2027-04-11**, inclusive, is filled as an all-day event. No clock time is invented.
+
+![Date-only notice recognized as an all-day event from April 9 through April 11](docs/images/case-date-only.png)
+
+### 3. Incomplete time information stays unresolved
+
+[Incomplete input](samples/incomplete.png): the notice says “March 6, afternoon” without a year or precise times. The title and location are retained, the original evidence remains visible, and start/end fields stay empty. Save/export remain disabled until the missing fields are supplied.
+
+![Incomplete notice with retained title and location, visible source evidence, empty time fields and disabled save/export controls](docs/images/case-incomplete.png)
+
+### 4. The saved event remains in the calendar after reload
+
+After saving the date-only result and reloading the page, **社区开放日** appears on **April 9–11** in the month view and in the selected day's agenda. This is the same all-day result shown in case 2.
+
+![Reloaded April calendar showing the saved all-day event on April 9, 10 and 11 and its selected-day agenda](docs/images/calendar-saved.png)
+
 ## Samples and measured results
 
-The five original fictional notices, source generator and human-authored expectations are in [samples/](samples/). No private input or generated model output is committed.
+The five original fictional notices, source generator and human-authored expectations are in [samples/](samples/). Public example results are illustrated above; private inputs, personal databases and raw validation logs are not committed.
 
 Verified on Windows 11, Intel i7-14650HX, 32 GB RAM, RTX 4050 Laptop GPU 6 GB, Python 3.12.4, PyTorch 2.10.0+cu128, Transformers 5.3.0, eight CPU threads and the pinned 2B checkpoint. All five real HTTP checks matched:
 

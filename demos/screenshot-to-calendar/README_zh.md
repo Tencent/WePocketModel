@@ -6,6 +6,8 @@
 
 Demo 复用仓库 Transformers 推理能力，提供中文网页、月历和当天日程列表。日程由 Python 内置 SQLite 保存，独立运行，无需校园系统、数据库服务、地图服务或云端模型 API。
 
+[查看案例可视化](#案例可视化)
+
 ## 安装
 
 在**仓库根目录**创建并激活 Python 3.12 环境。Windows 保存日历需 Python 3.12.4 或更新版本，以便限制新建数据目录的访问权限。
@@ -109,9 +111,37 @@ python demos/screenshot-to-calendar/app.py --calendar-only
 
 JSON 含 title、location、start、end、all_day、utc_offset、notes、confirmed。有钟点的起止值带固定 UTC 偏移；全天值为日期，utc_offset 为 null。点击下载即执行导出，API 中的 confirmed 记录这次操作。Demo 不直接修改日历账户。
 
+## 案例可视化
+
+以下截图于 2026-12-08 使用本地 WePocketModel1.0-2B 和 RTX 4050 Laptop GPU 真实推理后截取。输入均为 [samples/](samples/) 中的自制虚构通知，输出字段已与 [manifest.json](samples/manifest.json) 核对，未手工改写。截图使用独立的临时 SQLite 数据库，只包含本次演示日程；素材说明见[图片来源记录](docs/images/README.md)。这些个例不代表总体准确率。
+
+### 1. 精确时段直接预填
+
+[讲座通知输入](samples/lecture.png)：活动时间直接填为 **2027-01-09 14:00–16:00**，可以继续修改、保存或导出；**2027-01-08 18:00** 的报名截止时间单独保留，不作为活动时间。
+
+![左侧为讲座通知，右侧为识别出的名称、地点和可直接修改的起止时间](docs/images/case-lecture.png)
+
+### 2. 只有日期时使用全天日程
+
+[日期通知输入](samples/date-only.png)：**2027-04-09 至 2027-04-11（含当天）** 直接填入全天日程，不补猜钟点。
+
+![只有日期的通知被识别为4月9日至4月11日的全天日程](docs/images/case-date-only.png)
+
+### 3. 信息不全时保留已知字段
+
+[信息不全输入](samples/incomplete.png)：原图只有“3月6日 下午”，未提供年份及明确起止时间。名称和地点保留，原文证据可查看，时间框保持空白；补全必填项前不能保存或导出。
+
+![信息不全的通知保留名称、地点及原文，时间框为空，保存与导出按钮禁用](docs/images/case-incomplete.png)
+
+### 4. 保存后刷新仍能查看日程
+
+将案例 2 的全天结果保存后刷新页面，月视图的 **4 月 9、10、11 日** 均显示“社区开放日”，右侧当天列表展示同一条已保存日程。
+
+![刷新后的4月月历和当天列表显示已保存的社区开放日日程](docs/images/calendar-saved.png)
+
 ## 示例与真实结果
 
-[samples/](samples/) 提供五张自制虚构通知、生成源代码和人工预期。私人输入和模型生成产物不随仓库提交。
+[samples/](samples/) 提供五张自制虚构通知、生成源代码和人工预期。上述截图展示公开样例的运行结果；私人输入、个人日程数据库和原始验证日志不随仓库提交。
 
 验证环境为 Windows 11、Intel i7-14650HX、32 GB 内存、RTX 4050 Laptop GPU 6 GB、Python 3.12.4、PyTorch 2.10.0+cu128、Transformers 5.3.0、8 个 CPU 线程和上述固定版本 2B 权重。真实 HTTP 验证五张图片均符合预期：
 
