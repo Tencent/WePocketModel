@@ -1,0 +1,2 @@
+# Private calendar runtime data, including SQLite sidecar files.
+calendar.sqlite3*

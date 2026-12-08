@@ -1,0 +1,2 @@
+# Run from this directory, or pass this file to pip from the repository root.
+-r ../../inference/requirements.txt
