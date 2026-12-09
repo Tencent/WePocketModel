@@ -595,16 +595,20 @@
       let current = 0;
       let playing = !motion.matches;
       let visible = !('IntersectionObserver' in window);
-      let hovering = false;
+      let pointer;
       let touch;
       let timer;
 
       function schedule() {
         clearTimeout(timer);
         const focused = document.activeElement;
-        const reading = track.contains(focused) || (controls.contains(focused) && focused !== toggle && focused.matches(':focus-visible'));
-        if (playing && visible && !document.hidden && !hovering && !reading && !touch) {
-          timer = setTimeout(() => show(current + 1), 2000);
+        const reading = focused?.matches(':focus-visible') && (track.contains(focused) || (focused !== toggle && controls.contains(focused)));
+        if (playing && visible && !document.hidden && !reading && !touch) {
+          timer = setTimeout(() => {
+            const hit = pointer && document.elementFromPoint(pointer.x, pointer.y);
+            if (hit && artwork[current].contains(hit)) schedule();
+            else show(current + 1);
+          }, 1500);
         }
       }
       function show(index) {
@@ -637,22 +641,20 @@
         event.preventDefault();
         show(i);
       }));
+      function trackPointer(event) {
+        if (event.pointerType === 'mouse') pointer = { x: event.clientX, y: event.clientY };
+      }
+      track.addEventListener('pointerenter', trackPointer);
+      track.addEventListener('pointermove', trackPointer);
+      track.addEventListener('pointerleave', event => {
+        if (event.pointerType === 'mouse') pointer = null;
+      });
       track.addEventListener('keydown', event => {
         if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
         const destinations = { ArrowLeft: current - 1, ArrowRight: current + 1, Home: 0, End: cards.length - 1 };
         if (!Object.hasOwn(destinations, event.key)) return;
         event.preventDefault();
         show(destinations[event.key]);
-      });
-      track.addEventListener('pointerenter', event => {
-        if (event.pointerType !== 'mouse') return;
-        hovering = true;
-        schedule();
-      });
-      track.addEventListener('pointerleave', event => {
-        if (event.pointerType !== 'mouse') return;
-        hovering = false;
-        schedule();
       });
       track.addEventListener('touchstart', event => {
         const { clientX: x, clientY: y } = event.changedTouches[0];
