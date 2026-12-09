@@ -1,0 +1,238 @@
+{
+  "deck_title": "StarBook Pro Product & Intranet Deployment Deck + Aurora EN Benchmark",
+  "deck_title_zh": "星辰办公本 Pro 产品定价、内网拓扑与运营手册",
+  "license": "Apache-2.0 (procedurally generated synthetic test fixtures)",
+  "pages": [
+    {
+      "page": 1,
+      "deck": "product_cn",
+      "file": "zh_01_product_pricing.png",
+      "doc_name": "StarBook_Pro_Pricing_Topology_Handbook.pptx",
+      "doc_name_zh": "星辰办公本Pro_产品定价与部署手册.pptx",
+      "doc_page": 1,
+      "doc_total_pages": 3,
+      "title": "StarBook Pro Specs, Retail Price & Dealer Floor Table",
+      "title_zh": "星辰办公本 Pro 型号配置、零售价与经销商拿货底价表",
+      "tags": [
+        "Pricing Table",
+        "3,999-6,299 CNY",
+        "Dealer Floor"
+      ],
+      "tags_zh": [
+        "价格配置表",
+        "底价3400-5300元",
+        "折扣审批"
+      ]
+    },
+    {
+      "page": 2,
+      "deck": "product_cn",
+      "file": "zh_02_network_topology.png",
+      "doc_name": "StarBook_Pro_Pricing_Topology_Handbook.pptx",
+      "doc_name_zh": "星辰办公本Pro_产品定价与部署手册.pptx",
+      "doc_page": 2,
+      "doc_total_pages": 3,
+      "title": "Intranet AI Assistant Deployment Topology & 3-Min Backup Failover",
+      "title_zh": "企业内网 AI 助手网络拓扑图（断网隔离与 3 分钟备用机接管）",
+      "tags": [
+        "Network Topology",
+        "10.88.10.10",
+        "3-Min Failover"
+      ],
+      "tags_zh": [
+        "网络拓扑图",
+        "10.88.10.10",
+        "3分钟备用接管"
+      ]
+    },
+    {
+      "page": 3,
+      "deck": "product_cn",
+      "file": "zh_03_regional_sales_chart.png",
+      "doc_name": "StarBook_Pro_Pricing_Topology_Handbook.pptx",
+      "doc_name_zh": "星辰办公本Pro_产品定价与部署手册.pptx",
+      "doc_page": 3,
+      "doc_total_pages": 3,
+      "title": "Q3 2026 Regional Sales Bar Chart (12,000 Units) & 2.1% Return Rate",
+      "title_zh": "2026 第三季度四大区域销量柱状图（华东 4,800 台）与退货率统计",
+      "tags": [
+        "Sales Chart",
+        "East China 4,800",
+        "Return 2.1%"
+      ],
+      "tags_zh": [
+        "数据统计图",
+        "华东4800台",
+        "退货率2.1%"
+      ]
+    },
+    {
+      "page": 4,
+      "deck": "product_cn",
+      "file": "zh_04_warranty_contract_stamped.png",
+      "doc_name": "StarBook_Pro_Warranty_Launch_Plan.pdf",
+      "doc_name_zh": "星辰办公本Pro_售后保修与上市计划.pdf",
+      "doc_page": 1,
+      "doc_total_pages": 2,
+      "title": "Stamped Dealer Warranty Policy, 580 CNY Screen Repair & 10% Late Cap",
+      "title_zh": "门店供货与售后保修核心条款（换屏 580 元 · 违约金封顶 10% 已盖章）",
+      "tags": [
+        "Stamped Policy",
+        "2-Year Warranty",
+        "580 CNY Repair"
+      ],
+      "tags_zh": [
+        "合同与售后",
+        "保修2年/换屏580元",
+        "法务盖章页"
+      ]
+    },
+    {
+      "page": 5,
+      "deck": "product_cn",
+      "file": "zh_05_launch_schedule.png",
+      "doc_name": "StarBook_Pro_Warranty_Launch_Plan.pdf",
+      "doc_name_zh": "星辰办公本Pro_售后保修与上市计划.pdf",
+      "doc_page": 2,
+      "doc_total_pages": 2,
+      "title": "3-Stage Product Launch Schedule (8,000 Units & 120 Stores on Nov 18)",
+      "title_zh": "新品上市三阶段排期计划（首批备货 8,000 台 · 11 月 18 日 120 店开售）",
+      "tags": [
+        "Launch Schedule",
+        "8,000 Units",
+        "Nov 18"
+      ],
+      "tags_zh": [
+        "排期计划表",
+        "备货8000台",
+        "11月18日开售"
+      ]
+    },
+    {
+      "page": 6,
+      "deck": "benchmark_en",
+      "file": "01_executive_kpi.png",
+      "doc_name": "Aurora_Edge_Q3_2026_Executive_Review.pdf",
+      "doc_name_zh": "Aurora_Edge_Q3_2026_Executive_Review.pdf",
+      "doc_page": 1,
+      "doc_total_pages": 6,
+      "title": "Executive Summary: Q3 2026 Revenue & Latency",
+      "title_zh": "英文基准：Q3 2026 营收（$19.2M）与延迟（185ms）",
+      "tags": [
+        "Revenue",
+        "Latency",
+        "KPI"
+      ],
+      "tags_zh": [
+        "营收 $19.2M",
+        "延迟 185ms",
+        "柱状图"
+      ]
+    },
+    {
+      "page": 7,
+      "deck": "benchmark_en",
+      "file": "02_model_footprint.png",
+      "doc_name": "Aurora_Edge_Q3_2026_Executive_Review.pdf",
+      "doc_name_zh": "Aurora_Edge_Q3_2026_Executive_Review.pdf",
+      "doc_page": 2,
+      "doc_total_pages": 6,
+      "title": "Memory Efficiency: 3-Model Stack vs Unified Pocket Model",
+      "title_zh": "英文基准：三模型显存（24.6GB）vs 统一 4B（8.2GB）",
+      "tags": [
+        "Memory",
+        "BF16",
+        "Q4"
+      ],
+      "tags_zh": [
+        "显存对比",
+        "8.2GB vs 24.6GB",
+        "表格"
+      ]
+    },
+    {
+      "page": 8,
+      "deck": "benchmark_en",
+      "file": "03_system_architecture.png",
+      "doc_name": "Aurora_Edge_Q3_2026_Executive_Review.pdf",
+      "doc_name_zh": "Aurora_Edge_Q3_2026_Executive_Review.pdf",
+      "doc_page": 3,
+      "doc_total_pages": 6,
+      "title": "System Architecture: Zero-Cloud On-Device Pipeline",
+      "title_zh": "英文基准：零云端端侧五步文档流水线架构图",
+      "tags": [
+        "Architecture",
+        "Privacy",
+        "Evidence Gate"
+      ],
+      "tags_zh": [
+        "零云端架构",
+        "Evidence Gate",
+        "流程图"
+      ]
+    },
+    {
+      "page": 9,
+      "deck": "benchmark_en",
+      "file": "04_regional_sales.png",
+      "doc_name": "Aurora_Edge_Q3_2026_Executive_Review.pdf",
+      "doc_name_zh": "Aurora_Edge_Q3_2026_Executive_Review.pdf",
+      "doc_page": 4,
+      "doc_total_pages": 6,
+      "title": "Regional Adoption: Q3 2026 Active Deployments",
+      "title_zh": "英文基准：亚太 APAC 占 46%（68,310 台）环形图",
+      "tags": [
+        "APAC",
+        "Regions",
+        "Donut Chart"
+      ],
+      "tags_zh": [
+        "亚太 46%",
+        "设备分布",
+        "环形图"
+      ]
+    },
+    {
+      "page": 10,
+      "deck": "benchmark_en",
+      "file": "05_battery_benchmark.png",
+      "doc_name": "Aurora_Edge_Q3_2026_Executive_Review.pdf",
+      "doc_name_zh": "Aurora_Edge_Q3_2026_Executive_Review.pdf",
+      "doc_page": 5,
+      "doc_total_pages": 6,
+      "title": "Thermal & Battery Benchmark: 60-Minute Continuous Test",
+      "title_zh": "英文基准：60 分钟耗电 9% vs 21% 折线图",
+      "tags": [
+        "Battery",
+        "Thermal",
+        "60-min"
+      ],
+      "tags_zh": [
+        "耗电 9% vs 21%",
+        "温控 38°C",
+        "折线图"
+      ]
+    },
+    {
+      "page": 11,
+      "deck": "benchmark_en",
+      "file": "06_q4_roadmap.png",
+      "doc_name": "Aurora_Edge_Q3_2026_Executive_Review.pdf",
+      "doc_name_zh": "Aurora_Edge_Q3_2026_Executive_Review.pdf",
+      "doc_page": 6,
+      "doc_total_pages": 6,
+      "title": "Q4 2026 Engineering Roadmap & Milestones",
+      "title_zh": "英文基准：Q4 2026 工程路线图与负责人",
+      "tags": [
+        "Roadmap",
+        "MLX",
+        "Milestones"
+      ],
+      "tags_zh": [
+        "Q4 排期",
+        "MLX Int4",
+        "负责人"
+      ]
+    }
+  ]
+}
