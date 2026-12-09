@@ -1,0 +1,412 @@
+{
+  "albumName": "旅行与生活样例",
+  "license": "Apache-2.0 (01–36), CC0-1.0 (37–45)",
+  "provenance": "OpenAI ImageGen · web/travel.jpg (01–24) and web/life.jpg (25–36). Timestamps are simulated. Wikimedia Commons photographs (37–45), resized and stripped of metadata. See individual credits.",
+  "photos": [
+    {
+      "id": "p_01",
+      "filename": "01_seaside_wide.jpg",
+      "takenAt": "2026-10-03T09:00:00",
+      "source": "derived-from-demo-atlas",
+      "license": "Apache-2.0",
+      "note": "开阔海岸风景"
+    },
+    {
+      "id": "p_02",
+      "filename": "02_portrait_coast.jpg",
+      "takenAt": "2026-10-03T09:25:00",
+      "source": "derived-from-demo-atlas",
+      "license": "Apache-2.0",
+      "note": "海边人像"
+    },
+    {
+      "id": "p_03",
+      "filename": "03_coastal_view.jpg",
+      "takenAt": "2026-10-03T09:50:00",
+      "source": "derived-from-demo-atlas",
+      "license": "Apache-2.0",
+      "note": "海岸远景"
+    },
+    {
+      "id": "p_04",
+      "filename": "04_portrait_walk.jpg",
+      "takenAt": "2026-10-03T10:15:00",
+      "source": "derived-from-demo-atlas",
+      "license": "Apache-2.0",
+      "note": "旅途人像"
+    },
+    {
+      "id": "p_05",
+      "filename": "05_street_corner.jpg",
+      "takenAt": "2026-10-03T10:40:00",
+      "source": "derived-from-demo-atlas",
+      "license": "Apache-2.0",
+      "note": "街角人文"
+    },
+    {
+      "id": "p_06",
+      "filename": "06_local_food.jpg",
+      "takenAt": "2026-10-03T11:05:00",
+      "source": "derived-from-demo-atlas",
+      "license": "Apache-2.0",
+      "note": "地道美食"
+    },
+    {
+      "id": "p_07",
+      "filename": "07_harbor_scene.jpg",
+      "takenAt": "2026-10-03T11:30:00",
+      "source": "derived-from-demo-atlas",
+      "license": "Apache-2.0",
+      "note": "海港风光"
+    },
+    {
+      "id": "p_08",
+      "filename": "08_city_street.jpg",
+      "takenAt": "2026-10-03T11:55:00",
+      "source": "derived-from-demo-atlas",
+      "license": "Apache-2.0",
+      "note": "城市街景"
+    },
+    {
+      "id": "p_09",
+      "filename": "09_sunset_glow.jpg",
+      "takenAt": "2026-10-03T12:20:00",
+      "source": "derived-from-demo-atlas",
+      "license": "Apache-2.0",
+      "note": "海边日落"
+    },
+    {
+      "id": "p_10",
+      "filename": "10_cafe_food.jpg",
+      "takenAt": "2026-10-03T12:45:00",
+      "source": "derived-from-demo-atlas",
+      "license": "Apache-2.0",
+      "note": "咖啡甜点"
+    },
+    {
+      "id": "p_11",
+      "filename": "11_portrait_smile.jpg",
+      "takenAt": "2026-10-03T13:10:00",
+      "source": "derived-from-demo-atlas",
+      "license": "Apache-2.0",
+      "note": "轻松人像"
+    },
+    {
+      "id": "p_12",
+      "filename": "12_old_street.jpg",
+      "takenAt": "2026-10-03T13:35:00",
+      "source": "derived-from-demo-atlas",
+      "license": "Apache-2.0",
+      "note": "老街建筑"
+    },
+    {
+      "id": "p_13",
+      "filename": "13_sunset_sky.jpg",
+      "takenAt": "2026-10-03T14:00:00",
+      "source": "derived-from-demo-atlas",
+      "license": "Apache-2.0",
+      "note": "晚霞夕阳"
+    },
+    {
+      "id": "p_14",
+      "filename": "14_seafood_dish.jpg",
+      "takenAt": "2026-10-03T14:25:00",
+      "source": "derived-from-demo-atlas",
+      "license": "Apache-2.0",
+      "note": "特色美食"
+    },
+    {
+      "id": "p_15",
+      "filename": "15_blur_shot.jpg",
+      "takenAt": "2026-10-03T14:50:00",
+      "source": "derived-from-demo-atlas",
+      "license": "Apache-2.0",
+      "note": "手抖模糊废片"
+    },
+    {
+      "id": "p_16",
+      "filename": "16_alley_street.jpg",
+      "takenAt": "2026-10-03T15:15:00",
+      "source": "derived-from-demo-atlas",
+      "license": "Apache-2.0",
+      "note": "海边小巷"
+    },
+    {
+      "id": "p_17",
+      "filename": "17_seaside_wide_burst1.jpg",
+      "takenAt": "2026-10-03T09:00:04",
+      "source": "derived-from-demo-atlas",
+      "license": "Apache-2.0",
+      "note": "开阔海岸风景（连拍 #1）"
+    },
+    {
+      "id": "p_18",
+      "filename": "18_seaside_wide_burst2.jpg",
+      "takenAt": "2026-10-03T09:00:08",
+      "source": "derived-from-demo-atlas",
+      "license": "Apache-2.0",
+      "note": "开阔海岸风景（连拍 #2）"
+    },
+    {
+      "id": "p_19",
+      "filename": "19_seaside_wide_burst3.jpg",
+      "takenAt": "2026-10-03T09:00:12",
+      "source": "derived-from-demo-atlas",
+      "license": "Apache-2.0",
+      "note": "开阔海岸风景（连拍 #3）"
+    },
+    {
+      "id": "p_20",
+      "filename": "20_portrait_walk_burst1.jpg",
+      "takenAt": "2026-10-03T10:15:04",
+      "source": "derived-from-demo-atlas",
+      "license": "Apache-2.0",
+      "note": "旅途人像（连拍 #1）"
+    },
+    {
+      "id": "p_21",
+      "filename": "21_portrait_walk_burst2.jpg",
+      "takenAt": "2026-10-03T10:15:08",
+      "source": "derived-from-demo-atlas",
+      "license": "Apache-2.0",
+      "note": "旅途人像（连拍 #2）"
+    },
+    {
+      "id": "p_22",
+      "filename": "22_portrait_walk_burst3.jpg",
+      "takenAt": "2026-10-03T10:15:12",
+      "source": "derived-from-demo-atlas",
+      "license": "Apache-2.0",
+      "note": "旅途人像（连拍 #3）"
+    },
+    {
+      "id": "p_23",
+      "filename": "23_street_corner_burst1.jpg",
+      "takenAt": "2026-10-03T10:40:04",
+      "source": "derived-from-demo-atlas",
+      "license": "Apache-2.0",
+      "note": "街角人文（连拍 #1）"
+    },
+    {
+      "id": "p_24",
+      "filename": "24_street_corner_burst2.jpg",
+      "takenAt": "2026-10-03T10:40:08",
+      "source": "derived-from-demo-atlas",
+      "license": "Apache-2.0",
+      "note": "街角人文（连拍 #2）"
+    },
+    {
+      "id": "p_25",
+      "filename": "25_window_cat.jpg",
+      "takenAt": "2026-10-04T09:00:00",
+      "source": "AI-generated (OpenAI ImageGen, web/life.jpg)",
+      "license": "Apache-2.0",
+      "note": "窗台午睡的橘猫"
+    },
+    {
+      "id": "p_26",
+      "filename": "26_frisbee_dog.jpg",
+      "takenAt": "2026-10-04T10:00:00",
+      "source": "AI-generated (OpenAI ImageGen, web/life.jpg)",
+      "license": "Apache-2.0",
+      "note": "草地飞盘犬"
+    },
+    {
+      "id": "p_27",
+      "filename": "27_track_runner.jpg",
+      "takenAt": "2026-10-04T11:00:00",
+      "source": "AI-generated (OpenAI ImageGen, web/life.jpg)",
+      "license": "Apache-2.0",
+      "note": "田径跑步"
+    },
+    {
+      "id": "p_28",
+      "filename": "28_rock_climbing.jpg",
+      "takenAt": "2026-10-04T12:00:00",
+      "source": "AI-generated (OpenAI ImageGen, web/life.jpg)",
+      "license": "Apache-2.0",
+      "note": "户外攀岩"
+    },
+    {
+      "id": "p_29",
+      "filename": "29_alpine_lake.jpg",
+      "takenAt": "2026-10-04T13:00:00",
+      "source": "AI-generated (OpenAI ImageGen, web/life.jpg)",
+      "license": "Apache-2.0",
+      "note": "雪山湖泊"
+    },
+    {
+      "id": "p_30",
+      "filename": "30_bee_macro.jpg",
+      "takenAt": "2026-10-04T14:00:00",
+      "source": "AI-generated (OpenAI ImageGen, web/life.jpg)",
+      "license": "Apache-2.0",
+      "note": "花与蜜蜂微距"
+    },
+    {
+      "id": "p_31",
+      "filename": "31_starry_camping.jpg",
+      "takenAt": "2026-10-04T15:00:00",
+      "source": "AI-generated (OpenAI ImageGen, web/life.jpg)",
+      "license": "Apache-2.0",
+      "note": "星空露营"
+    },
+    {
+      "id": "p_32",
+      "filename": "32_city_night.jpg",
+      "takenAt": "2026-10-04T16:00:00",
+      "source": "AI-generated (OpenAI ImageGen, web/life.jpg)",
+      "license": "Apache-2.0",
+      "note": "滨江城市夜景"
+    },
+    {
+      "id": "p_33",
+      "filename": "33_pottery.jpg",
+      "takenAt": "2026-10-04T17:00:00",
+      "source": "AI-generated (OpenAI ImageGen, web/life.jpg)",
+      "license": "Apache-2.0",
+      "note": "陶艺拉坯"
+    },
+    {
+      "id": "p_34",
+      "filename": "34_guitar_live.jpg",
+      "takenAt": "2026-10-04T18:00:00",
+      "source": "AI-generated (OpenAI ImageGen, web/life.jpg)",
+      "license": "Apache-2.0",
+      "note": "吉他弹唱"
+    },
+    {
+      "id": "p_35",
+      "filename": "35_berry_cake.jpg",
+      "takenAt": "2026-10-04T19:00:00",
+      "source": "AI-generated (OpenAI ImageGen, web/life.jpg)",
+      "license": "Apache-2.0",
+      "note": "草莓蛋糕"
+    },
+    {
+      "id": "p_36",
+      "filename": "36_dumplings.jpg",
+      "takenAt": "2026-10-04T20:00:00",
+      "source": "AI-generated (OpenAI ImageGen, web/life.jpg)",
+      "license": "Apache-2.0",
+      "note": "竹笼蒸饺"
+    },
+    {
+      "id": "p_37",
+      "filename": "37_elephant.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Elephant_animal.jpg",
+      "author": "Swethasakthivel",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "大象",
+      "takenAt": null,
+      "width": 359,
+      "height": 800,
+      "category": "other"
+    },
+    {
+      "id": "p_38",
+      "filename": "38_red_panda.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Red_Panda_(24685085159).jpg",
+      "author": "Mathias Appel",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "小熊猫",
+      "takenAt": null,
+      "width": 800,
+      "height": 530,
+      "category": "other"
+    },
+    {
+      "id": "p_39",
+      "filename": "39_hot_air_balloons.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Hot_Air_Balloon_over_Lake.jpg",
+      "author": "Bonnie Moreland",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "湖上热气球",
+      "takenAt": null,
+      "width": 800,
+      "height": 533,
+      "category": "landscape"
+    },
+    {
+      "id": "p_40",
+      "filename": "40_tulip_field.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Field_of_yellow_and_pink_tulips_in_bloom.jpg",
+      "author": "Alabama Extension",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "郁金香花田",
+      "takenAt": null,
+      "width": 533,
+      "height": 800,
+      "category": "landscape"
+    },
+    {
+      "id": "p_41",
+      "filename": "41_waterfall_iceland.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Reykjafoss_Waterfall,_Iceland_01.jpg",
+      "author": "Netha Hussain",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "冰岛瀑布",
+      "takenAt": null,
+      "width": 800,
+      "height": 600,
+      "category": "landscape"
+    },
+    {
+      "id": "p_42",
+      "filename": "42_steam_locomotive.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:FE_Steam_locomotive_no_18,_Ecuador,_2016.jpg",
+      "author": "Tuskönils",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "厄瓜多尔蒸汽机车",
+      "takenAt": null,
+      "width": 800,
+      "height": 600,
+      "category": "street"
+    },
+    {
+      "id": "p_43",
+      "filename": "43_sushi_platter.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Sushi_Plate_in_Organic_Sushi_Prague_4.jpg",
+      "author": "Mojmir Churavy",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "寿司拼盘",
+      "takenAt": null,
+      "width": 800,
+      "height": 600,
+      "category": "food"
+    },
+    {
+      "id": "p_44",
+      "filename": "44_windmills_netherlands.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Dutch_windmill_at_Kinderdijk_pic26.JPG",
+      "author": "Alf van Beem",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "荷兰风车",
+      "takenAt": null,
+      "width": 800,
+      "height": 600,
+      "category": "landscape"
+    },
+    {
+      "id": "p_45",
+      "filename": "45_northern_lights_norway.jpg",
+      "source": "https://commons.wikimedia.org/wiki/File:Northern_Lights_at_Lauklines_Norway.jpg",
+      "author": "Sebastian Kowalski",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "note": "挪威极光",
+      "takenAt": null,
+      "width": 800,
+      "height": 533,
+      "category": "landscape"
+    }
+  ]
+}
