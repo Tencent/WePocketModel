@@ -194,6 +194,33 @@
       .benchmark-chart.is-active { display: block; }
       .rank-list li { grid-template-columns: minmax(0, 1.4fr) minmax(30px, 1fr) 6ch; gap: 6px; }
     }
+    .community { background: radial-gradient(ellipse at 90% 4%, var(--accent-soft), transparent 60%), var(--bg); }
+    .community-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 16px 28px; margin-bottom: 24px; }
+    .community-head .section-heading { margin-bottom: 0; }
+    .community-controls { display: flex; gap: 8px; align-items: center; }
+    .community-controls[hidden] { display: none; }
+    .community-position { min-width: 6ch; margin-right: 6px; text-align: right; color: var(--muted); font: .8rem/1.4 var(--mono); font-variant-numeric: tabular-nums; }
+    .community-arrow { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 50%; background: var(--bg); color: var(--accent); font: inherit; cursor: pointer; transition: background .18s, border-color .18s; }
+    .community-arrow:hover:not([aria-disabled="true"]) { background: var(--accent-soft); border-color: var(--accent-line); }
+    .community-arrow[aria-disabled="true"] { opacity: .42; cursor: default; }
+    .community-arrow .icon { width: 19px; height: 19px; }
+    .community-track { display: grid; grid-auto-flow: column; grid-auto-columns: 100%; gap: 16px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: thin; scrollbar-color: var(--accent-line) transparent; padding-bottom: 10px; }
+    .community-card { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.35fr); align-items: center; gap: clamp(16px, 3vw, 40px); padding: clamp(14px, 2.4vw, 28px); border: 1px solid var(--line); border-radius: 16px; background: var(--bg); scroll-snap-align: start; }
+    .community-copy { padding: clamp(4px, 1.2vw, 16px); }
+    .community-copy h3 { margin-top: 10px; font-size: clamp(1.65rem, 3.2vw, 2.65rem); line-height: 1.04; letter-spacing: -.05em; }
+    .community-copy > p:not(.kicker) { color: var(--muted); margin-top: 12px; }
+    .community-copy .caption-note { font-size: .82rem; }
+    .community-copy .button { color: var(--accent); margin-top: 19px; }
+    .community-image { position: relative; display: block; width: 100%; aspect-ratio: 16 / 10; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+    .community-image img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: scale-down; }
+    .community-image:hover { border-color: var(--accent-line); }
+    .community :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    .community-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; margin-top: 12px; color: var(--muted); font-size: .87rem; }
+    .community-footer a { color: var(--accent); }
+    @media (max-width: 720px) {
+      .community-card { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; align-items: start; }
+      .community-image { grid-row: 1; }
+    }
     .models { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .model { padding: 21px 24px; }
     .model + .model { border-left: 1px solid var(--line); }
@@ -405,9 +432,61 @@
         </section>
       </div>
     </section>
+    <section class="section community" id="community" aria-labelledby="community-heading">
+      <div class="wrap">
+        <div class="community-head">
+          <div class="section-heading">
+            <p class="kicker" data-zh="04 / 社区案例">04 / Community showcase</p>
+            <h2 id="community-heading" data-zh="社区用 WePM 做了什么">Built by the WePM community</h2>
+            <p data-zh="从本地文档问答到手工步骤识别，这些端侧工具展示了社区如何用 WePM 解决实际问题。">From local document Q&amp;A to finding the next step in a craft, these demos show what contributors are building with WePM on their own devices.</p>
+          </div>
+          <div class="community-controls" role="group" aria-label="Browse community cases" data-zh-aria-label="浏览社区案例" hidden>
+            <span class="community-position" role="status" aria-atomic="true"></span>
+            <button class="community-arrow" type="button" data-step="-1" aria-label="Previous case" data-zh-aria-label="上一个案例" aria-controls="community-track" aria-disabled="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg></button>
+            <button class="community-arrow" type="button" data-step="1" aria-label="Next case" data-zh-aria-label="下一个案例" aria-controls="community-track"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
+          </div>
+        </div>
+        <div class="community-track" id="community-track" role="region" aria-label="Community demo gallery" data-zh-aria-label="社区 Demo 画廊" tabindex="0">
+          <article class="community-card">
+            <div class="community-copy">
+              <p class="kicker" data-zh="检索 · 决策 · 生成">Retrieval · Decision · Generation</p>
+              <h3>AirGapDocRAG</h3>
+              <p data-zh="在本地查询图表和文档。一个 WePM 模型就能检索相关页面、核对证据并生成带页码引用的回答。">Ask questions about charts and documents locally. One WePM model retrieves relevant pages, verifies the evidence, and answers with page citations.</p>
+              <p class="caption-note" data-zh="图中案例：从营收图表中读出指定数值，并引用原始页面。">Shown here: an answer cites the page it used to read figures from a revenue chart.</p>
+              <a class="button" href="https://github.com/Tencent/WePocketModel/tree/main/demos/airgap-doc-rag" data-zh-href="https://github.com/Tencent/WePocketModel/blob/main/demos/airgap-doc-rag/README_zh.md" aria-label="View AirGapDocRAG on GitHub" data-zh-aria-label="在 GitHub 查看 AirGapDocRAG"><span data-zh="查看 Demo">View demo</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
+            </div>
+            <a class="community-image" href="assert/community-airgap-doc-rag.jpg" aria-label="Open full-size AirGapDocRAG screenshot" data-zh-aria-label="查看 AirGapDocRAG 原图"><img src="assert/community-airgap-doc-rag.jpg" width="1440" height="900" loading="lazy" decoding="async" alt="AirGapDocRAG displays a revenue chart beside an answer with page citations" data-zh-alt="AirGapDocRAG 并排展示营收图表和带页码引用的回答"></a>
+          </article>
+          <article class="community-card">
+            <div class="community-copy">
+              <p class="kicker" data-zh="图文理解 · 生成">Visual understanding · Generation</p>
+              <h3>Screenshot2Calendar</h3>
+              <p data-zh="把活动通知截图变成可编辑的本地日历草稿，确认日期、时间和地点后再保存。">Turn an event screenshot into an editable local calendar draft. Review the date, time, and location before saving.</p>
+              <p class="caption-note" data-zh="图中案例：从讲座通知中提取活动时间，并将报名截止时间单独记录。">Shown here: the app extracts a lecture time and keeps the registration deadline separate.</p>
+              <a class="button" href="https://github.com/Tencent/WePocketModel/tree/main/demos/screenshot-to-calendar" data-zh-href="https://github.com/Tencent/WePocketModel/blob/main/demos/screenshot-to-calendar/README_zh.md" aria-label="View Screenshot2Calendar on GitHub" data-zh-aria-label="在 GitHub 查看 Screenshot2Calendar"><span data-zh="查看 Demo">View demo</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
+            </div>
+            <a class="community-image" href="assert/community-screenshot-to-calendar.png" aria-label="Open full-size Screenshot2Calendar screenshot" data-zh-aria-label="查看 Screenshot2Calendar 原图"><img src="assert/community-screenshot-to-calendar.png" width="1108" height="901" loading="lazy" decoding="async" alt="Screenshot2Calendar displays a lecture notice beside an editable calendar draft" data-zh-alt="Screenshot2Calendar 并排展示讲座通知与可编辑的日历草稿"></a>
+          </article>
+          <article class="community-card">
+            <div class="community-copy">
+              <p class="kicker" data-zh="检索 · 决策">Retrieval · Decision</p>
+              <h3>Build Bookmark</h3>
+              <p data-zh="根据未完工作品的图像检索相似说明书页，再用结构化决策确认当前步骤，提示接下来该做什么。">Use an image of an unfinished craft to retrieve similar manual pages, then use structured decision-making to identify the current step and show what comes next.</p>
+              <p class="caption-note" data-zh="图中是项目自带的插画样例：模型识别到蓝门已装好，并提示安装双窗。实物照片尚未验证。">In this illustrated sample, the model matches the installed blue door and suggests adding the windows. Real photographs have not been verified.</p>
+              <a class="button" href="https://github.com/Tencent/WePocketModel/tree/main/demos/build-bookmark" aria-label="View Build Bookmark on GitHub" data-zh-aria-label="在 GitHub 查看 Build Bookmark"><span data-zh="查看 Demo">View demo</span><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
+            </div>
+            <a class="community-image" href="assert/community-build-bookmark.jpg" aria-label="Open full-size Build Bookmark sample" data-zh-aria-label="查看 Build Bookmark 样例原图"><img src="assert/community-build-bookmark.jpg" width="336" height="336" loading="lazy" decoding="async" alt="Illustrated Build Bookmark input: an unfinished paper house with a blue door" data-zh-alt="Build Bookmark 的插画输入：装好蓝门的未完成纸片小屋"></a>
+          </article>
+        </div>
+        <div class="community-footer">
+          <a href="https://github.com/Tencent/WePocketModel/tree/main/demos" data-zh="浏览全部社区 Demo">Browse all community demos</a>
+          <a href="https://github.com/Tencent/WePocketModel/blob/main/demos/README.md" data-zh-href="https://github.com/Tencent/WePocketModel/blob/main/demos/README_zh.md" data-zh="分享你的端侧工具">Share your on-device tool</a>
+        </div>
+      </div>
+    </section>
     <section class="section" id="models" aria-labelledby="models-heading">
       <div class="wrap">
-        <div class="section-heading"><p class="kicker" data-zh="04 / 开始使用">04 / Get started</p><h2 id="models-heading" data-zh="在本地运行 WePM">Run WePM locally</h2><p data-zh="选择模型尺寸和运行时。两个尺寸均提供 Transformers 权重、面向 CPU 的 GGUF，以及适用于 Apple 芯片的 MLX 格式。">Choose a model size and runtime. Both sizes are available as Transformers weights, CPU-ready GGUF, and MLX for Apple silicon.</p></div>
+        <div class="section-heading"><p class="kicker" data-zh="05 / 开始使用">05 / Get started</p><h2 id="models-heading" data-zh="在本地运行 WePM">Run WePM locally</h2><p data-zh="选择模型尺寸和运行时。两个尺寸均提供 Transformers 权重、面向 CPU 的 GGUF，以及适用于 Apple 芯片的 MLX 格式。">Choose a model size and runtime. Both sizes are available as Transformers weights, CPU-ready GGUF, and MLX for Apple silicon.</p></div>
         <div class="models">
           <article class="model"><h3>WePM 1.0 · 2B</h3><nav aria-label="2B model weights" data-zh-aria-label="2B 模型权重"><a href="https://huggingface.co/tencent/WePocketModel1.0-2B">Transformers</a><a href="https://huggingface.co/tencent/WePocketModel1.0-2B-GGUF">GGUF</a><a href="https://huggingface.co/tencent/WePocketModel1.0-2B-MLX">MLX</a></nav></article>
           <article class="model"><h3>WePM 1.0 · 4B</h3><nav aria-label="4B model weights" data-zh-aria-label="4B 模型权重"><a href="https://huggingface.co/tencent/WePocketModel1.0-4B">Transformers</a><a href="https://huggingface.co/tencent/WePocketModel1.0-4B-GGUF">GGUF</a><a href="https://huggingface.co/tencent/WePocketModel1.0-4B-MLX">MLX</a></nav></article>
@@ -455,6 +534,44 @@
     window.addEventListener('popstate', applyLanguage);
     applyLanguage();
     languageSwitch.hidden = false;
+
+    function initCommunityGallery() {
+      const track = document.getElementById('community-track');
+      const cards = [...track.querySelectorAll('.community-card')];
+      const controls = document.querySelector('.community-controls');
+      const buttons = [...controls.querySelectorAll('button')];
+      const position = controls.querySelector('.community-position');
+      const motion = matchMedia('(prefers-reduced-motion: reduce)');
+      const leftFor = index => cards[index].offsetLeft - cards[0].offsetLeft;
+      const activeIndex = () => cards.reduce((nearest, _, i) =>
+        Math.abs(leftFor(i) - track.scrollLeft) < Math.abs(leftFor(nearest) - track.scrollLeft) ? i : nearest, 0);
+      const show = index => track.scrollTo({ left: leftFor(index), behavior: motion.matches ? 'instant' : 'smooth' });
+      let current = -1;
+      function update() {
+        const index = activeIndex();
+        if (current === index) return;
+        current = index;
+        position.textContent = `${String(index + 1).padStart(2, '0')} / ${String(cards.length).padStart(2, '0')}`;
+        buttons[0].setAttribute('aria-disabled', String(index === 0));
+        buttons[1].setAttribute('aria-disabled', String(index === cards.length - 1));
+      }
+      buttons.forEach(button => button.addEventListener('click', () => {
+        if (button.getAttribute('aria-disabled') !== 'true') show(activeIndex() + Number(button.dataset.step));
+      }));
+      track.addEventListener('keydown', event => {
+        if (event.target !== track || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        const index = activeIndex();
+        const destinations = { ArrowLeft: Math.max(0, index - 1), ArrowRight: Math.min(cards.length - 1, index + 1), Home: 0, End: cards.length - 1 };
+        if (!Object.hasOwn(destinations, event.key)) return;
+        event.preventDefault();
+        show(destinations[event.key]);
+      });
+      track.addEventListener('scroll', update, { passive: true });
+      window.addEventListener('resize', update);
+      update();
+      controls.hidden = false;
+    }
+    initCommunityGallery();
 
     const tablist = document.querySelector('.tabs');
     const tabs = Array.from(tablist.querySelectorAll('[role="tab"]'));
