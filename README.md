@@ -19,6 +19,8 @@
 
 ## News
 
+- **2026-12-09** · Thanks to the community for building WePM-powered [applications across different fields](https://tencent.github.io/WePocketModel/#community). We welcome more application demos for [review and merge](demos/README.md).
+
 - **2026-12-01** · WePM now supports [LoRA fine-tuning](finetune/) for a single task, and our cumulative downloads have passed **15k**.
 
 - **2026-11-25** · WePM 1.0 [2B](https://huggingface.co/tencent/WePocketModel1.0-2B-MLX) and [4B](https://huggingface.co/tencent/WePocketModel1.0-4B-MLX) now support MLX inference on Apple silicon.
