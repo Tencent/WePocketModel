@@ -1,0 +1,3 @@
+Pillow>=10.0,<13
+# The real MLX/Transformers/GGUF runtime dependencies are installed with the
+# user's prepared model environment; this demo keeps them optional at import time.
