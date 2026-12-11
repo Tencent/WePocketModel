@@ -1,6 +1,8 @@
 """Task-specific PEFT adapters; no base weights are exported."""
 
 import json
+import os
+import tempfile
 from fnmatch import fnmatchcase
 from pathlib import Path
 
@@ -72,15 +74,63 @@ def adapter_metadata(directory, *, task=None):
     if task is not None:
         task = canonical_task(task)
     directory = Path(directory)
-    value = json.loads((directory / "wepm_adapter.json").read_text())
-    if value.get("schema") != SCHEMA or value.get("task") not in TASKS:
+    value = json.loads((directory / "wepm_adapter.json").read_text(encoding="utf-8"))
+    if (
+        not isinstance(value, dict)
+        or value.get("schema") != SCHEMA
+        or value.get("task") not in TASKS
+    ):
         raise ValueError("not a supported WePM task adapter")
     if task is not None and value["task"] != task:
         raise ValueError(f"adapter task {value['task']} does not match {task}")
+    targets = value.get("target_modules")
+    if not isinstance(targets, list) or not targets or any(
+        not isinstance(name, str) or not name.startswith("model.language_model.layers.")
+        for name in targets
+    ):
+        raise ValueError(
+            "adapter target modules must be a nonempty list of language-block names"
+        )
+    raw_config = json.loads((directory / "adapter_config.json").read_text(encoding="utf-8"))
+    if not isinstance(raw_config, dict):
+        raise ValueError("adapter config must be an object")
+    unsupported = (
+        "exclude_modules",
+        "layers_to_transform",
+        "layer_replication",
+        "rank_pattern",
+        "alpha_pattern",
+        "target_parameters",
+        "use_dora",
+        "use_rslora",
+        "use_qalora",
+        "loftq_config",
+    )
+    if any(
+        value is not None
+        and value is not False
+        and value not in ([], {}, "")
+        for field in unsupported
+        for value in (raw_config.get(field),)
+    ):
+        raise ValueError("only standard language-layer LoRA modifiers are supported")
+    initializer = raw_config.get("init_lora_weights", True)
+    if not (initializer is True or initializer is False or initializer == "gaussian"):
+        raise ValueError("only non-base-mutating LoRA initializers are supported")
     config = LoraConfig.from_pretrained(directory)
     if config.r != value.get("rank") or config.peft_type != "LORA":
         raise ValueError("adapter rank/config mismatch")
-    if set(config.target_modules) != set(value.get("target_modules", [])):
+    if (
+        not isinstance(config.target_modules, (list, set, tuple))
+        or not config.target_modules
+        or any(
+            not isinstance(name, str)
+            or not name.startswith("model.language_model.layers.")
+            for name in config.target_modules
+        )
+    ):
+        raise ValueError("adapter config target modules must be language-block names")
+    if set(config.target_modules) != set(targets):
         raise ValueError("adapter target modules mismatch")
     if config.bias != "none" or config.modules_to_save:
         raise ValueError("only pure LoRA adapters with a frozen base are supported")
@@ -91,6 +141,9 @@ def export_adapter(peft_model, directory, *, task, base_model):
     """All ranks participate in DTensor gathers; only rank zero writes."""
     from torch.distributed.tensor import DTensor
 
+    directory = Path(directory)
+    if os.path.lexists(directory):
+        raise FileExistsError(directory)
     task = canonical_task(task)
     state = {}
     for name, parameter in peft_model.named_parameters():
@@ -105,14 +158,7 @@ def export_adapter(peft_model, directory, *, task, base_model):
         raise ValueError("model has no LoRA parameters")
     if torch.distributed.is_initialized() and torch.distributed.get_rank() != 0:
         return
-    directory = Path(directory)
-    directory.mkdir(parents=True, exist_ok=False)
     config = peft_model.peft_config["default"]
-    config.save_pretrained(directory)
-    save_file(
-        get_peft_model_state_dict(peft_model, state_dict=state),
-        directory / "adapter_model.safetensors",
-    )
     metadata = {
         "schema": SCHEMA,
         "task": task,
@@ -120,4 +166,19 @@ def export_adapter(peft_model, directory, *, task, base_model):
         "rank": config.r,
         "target_modules": sorted(config.target_modules),
     }
-    (directory / "wepm_adapter.json").write_text(json.dumps(metadata, indent=2) + "\n")
+    directory.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(
+        dir=directory.parent, prefix=f".{directory.name}.tmp-"
+    ) as temporary:
+        staging = Path(temporary)
+        config.save_pretrained(staging)
+        save_file(
+            get_peft_model_state_dict(peft_model, state_dict=state),
+            staging / "adapter_model.safetensors",
+        )
+        (staging / "wepm_adapter.json").write_text(
+            json.dumps(metadata, indent=2) + "\n", encoding="utf-8"
+        )
+        if os.path.lexists(directory):
+            raise FileExistsError(directory)
+        staging.rename(directory)

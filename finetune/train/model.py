@@ -1,5 +1,6 @@
 """Differentiable G/E/J forwards sharing the public WePM input preparation."""
 
+import inspect
 from typing import ClassVar
 
 import torch
@@ -61,7 +62,10 @@ class WePMTrainModel(nn.Module):
         cls, model_dir, *, dtype=torch.bfloat16, gradient_checkpointing=True, **kwargs
     ):
         # Stage on CPU. verl shards/moves the model; do not allocate a full GPU replica first.
-        runtime = UniModelTransformers(model_dir, device="cpu")
+        runtime_kwargs = {"device": "cpu"}
+        if "dtype" in inspect.signature(UniModelTransformers.__init__).parameters:
+            runtime_kwargs["dtype"] = dtype
+        runtime = UniModelTransformers(model_dir, **runtime_kwargs)
         runtime.model.to(dtype=dtype)
         runtime.mgvb.to(dtype=dtype)
         runtime.dtype = dtype
