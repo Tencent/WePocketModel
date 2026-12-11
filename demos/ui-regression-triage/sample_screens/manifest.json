@@ -1,0 +1,93 @@
+{
+  "cases": [
+    {
+      "id": "checkout_cta_clipped",
+      "title": "Checkout payment action",
+      "title_zh": "结账支付操作",
+      "baseline": "baseline/screen_k7.png",
+      "candidate": "candidate/screen_c3.png",
+      "expected_regression": true,
+      "expected_category": "layout_overlap_or_clipping",
+      "expected_severity": "P0",
+      "description": "The candidate's Pay $89.00 action collapses into a severely clipped fragment and overlaps the Total row, obstructing the primary payment action.",
+      "license": "CC0-1.0; original Pillow-generated interface artwork; system fonts are rendered, not redistributed."
+    },
+    {
+      "id": "analytics_chart_missing",
+      "title": "Workspace revenue report",
+      "title_zh": "工作区营收报告",
+      "baseline": "baseline/screen_b4.png",
+      "candidate": "candidate/screen_n6.png",
+      "expected_regression": true,
+      "expected_category": "missing_or_broken_component",
+      "expected_severity": "P1",
+      "description": "KPI cards and the report layout remain intact, but the main revenue bar chart is replaced by a blank plot area with a broken component placeholder.",
+      "license": "CC0-1.0; original Pillow-generated interface artwork; system fonts are rendered, not redistributed."
+    },
+    {
+      "id": "dark_mode_low_contrast",
+      "title": "Dark workspace billing",
+      "title_zh": "深色工作区账单",
+      "baseline": "baseline/screen_q8.png",
+      "candidate": "candidate/screen_a2.png",
+      "expected_regression": true,
+      "expected_category": "contrast_or_readability",
+      "expected_severity": "P1",
+      "description": "On the dark billing page, supporting descriptions, payment details and invoice copy change to dark gray against near-black surfaces and become almost unreadable.",
+      "license": "CC0-1.0; original Pillow-generated interface artwork; system fonts are rendered, not redistributed."
+    },
+    {
+      "id": "pricing_wrong_currency_copy",
+      "title": "Workspace subscription plans",
+      "title_zh": "工作区订阅方案",
+      "baseline": "baseline/screen_f5.png",
+      "candidate": "candidate/screen_r9.png",
+      "expected_regression": true,
+      "expected_category": "wrong_state_or_copy",
+      "expected_severity": "P1",
+      "description": "The Studio plan leaks the unresolved {{PLAN_PRICE_ERR}} token and shows contradictory EUR 24 and $39 pricing, including a dollar amount described as billed in EUR.",
+      "license": "CC0-1.0; original Pillow-generated interface artwork; system fonts are rendered, not redistributed."
+    },
+    {
+      "id": "profile_header_overlap",
+      "title": "Member profile header",
+      "title_zh": "成员个人资料页眉",
+      "baseline": "baseline/screen_m1.png",
+      "candidate": "candidate/screen_g4.png",
+      "expected_regression": true,
+      "expected_category": "layout_overlap_or_clipping",
+      "expected_severity": "P1",
+      "description": "A longer display name and Design Lead badge fail to reserve room for the right-aligned Edit Profile action, colliding with and covering the button in the profile header.",
+      "license": "CC0-1.0; original Pillow-generated interface artwork; system fonts are rendered, not redistributed."
+    },
+    {
+      "id": "home_feed_dynamic_time_pass",
+      "title": "Personal daily home feed",
+      "title_zh": "个人每日首页动态",
+      "baseline": "baseline/screen_d9.png",
+      "candidate": "candidate/screen_j5.png",
+      "expected_regression": false,
+      "expected_category": "benign_dynamic_change",
+      "expected_severity": "P3",
+      "description": "Only routine dynamic values change: status time 09:41 to 14:28, battery level, the date and the unread notification count. Layout and all substantive content remain unchanged.",
+      "license": "CC0-1.0; original Pillow-generated interface artwork; system fonts are rendered, not redistributed."
+    },
+    {
+      "id": "multi_region_header_and_cta",
+      "title": "Order review header and confirmation action",
+      "title_zh": "订单复核页眉与确认操作",
+      "baseline": "baseline/screen_p2.png",
+      "candidate": "candidate/screen_v8.png",
+      "expected_regression": true,
+      "expected_category": "layout_overlap_or_clipping",
+      "expected_categories": [
+        "wrong_state_or_copy",
+        "layout_overlap_or_clipping"
+      ],
+      "expected_severity": "P0",
+      "multi_region": true,
+      "description": "Two spatially separated regressions: the top header leaks the unresolved {{ORG_TITLE_ERR}} organization-title token (wrong_state_or_copy), while the footer Confirm Order primary action is severely clipped and overlaps the Total summary (layout_overlap_or_clipping). The large intervening order body remains pixel-identical.",
+      "license": "CC0-1.0; original Pillow-generated interface artwork; system fonts are rendered, not redistributed."
+    }
+  ]
+}
