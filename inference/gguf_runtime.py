@@ -165,7 +165,7 @@ class UniModelGGUF(WePMRuntime):
         trust_model_code=False,
     ):
         self.native = None
-        self.model_dir = Path(model_dir).resolve()
+        self.model_dir = Path(model_dir).expanduser().resolve()
         manifest = json.loads((self.model_dir / "bundle.json").read_text())
         if (
             manifest.get("format") != "wepm-gguf-release-v1"
@@ -177,11 +177,16 @@ class UniModelGGUF(WePMRuntime):
             raise ValueError(f"GGUF variant {variant!r} is missing from bundle.json")
         auxiliary_name = "multimodal-BF16.gguf"
         for name in (language_name, auxiliary_name):
+            if (
+                not isinstance(name, str)
+                or name in {".", ".."}
+                or Path(name).name != name
+            ):
+                raise ValueError(f"invalid GGUF weight name: {name!r}")
             path = self.model_dir / name
             expected = manifest["files"].get(name)
             if (
-                Path(name).name != name
-                or not expected
+                not expected
                 or not path.is_file()
                 or path.stat().st_size != expected["bytes"]
             ):
@@ -195,7 +200,10 @@ class UniModelGGUF(WePMRuntime):
         ):
             for name, expected in table.items():
                 if (
-                    Path(name).name != name
+                    not isinstance(name, str)
+                    or name in {".", ".."}
+                    or Path(name).name != name
+                    or not (directory / name).is_file()
                     or hashlib.sha256((directory / name).read_bytes()).hexdigest()
                     != expected
                 ):
@@ -248,7 +256,11 @@ class UniModelGGUF(WePMRuntime):
 
     @torch.inference_mode()
     def generate(self, content, max_new_tokens=64):
-        if not 1 <= max_new_tokens <= 512:
+        if (
+            isinstance(max_new_tokens, bool)
+            or not isinstance(max_new_tokens, int)
+            or not 1 <= max_new_tokens <= 512
+        ):
             raise ValueError("max_new_tokens must be in [1, 512]")
         start = time.monotonic()
         ids, embeddings, positions, metadata = self._prepare_inputs(

@@ -75,6 +75,8 @@ def training_input(sample):
 
 def request_input(request):
     """Decode the documented single-question /systemone protocol, without gold."""
+    if not isinstance(request, dict):
+        raise ValueError("decision request must be an object")
     questions = request.get("questions")
     if not isinstance(questions, dict) or set(questions) != {"q"}:
         raise ValueError("expected exactly questions.q")
@@ -107,6 +109,8 @@ def request_input(request):
 
 
 def request_images(request):
+    if not isinstance(request, dict):
+        raise ValueError("decision request must be an object")
     images = request.get("images", [])
     if not isinstance(images, list) or len(images) > 8:
         raise ValueError("expected at most eight ordered images")
