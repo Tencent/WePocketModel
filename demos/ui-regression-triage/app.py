@@ -28,6 +28,7 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("--markdown", dest="markdown_path", help="write Markdown report to this path")
     result.add_argument("--html", dest="html_path", help="write standalone HTML report to this path")
     result.add_argument("--issue", dest="issue_path", help="write local issue draft to this path")
+    result.add_argument("--single-roi", action="store_true", help="use only the primary Diff-ROI for ablation (default: up to two)")
     result.add_argument("--no-generate", action="store_true", help="skip generation during the initial run")
     result.add_argument("--check-inputs", action="store_true", help="decode and validate both screenshot directories, then exit")
     result.add_argument("--serve", action="store_true", help="serve the workbench after the run")
@@ -52,7 +53,8 @@ def main(argv: list[str] | None = None) -> int:
     output = Path(args.output).expanduser()
     output.mkdir(parents=True, exist_ok=True)
     try:
-        batch = engine.run(str(baseline), str(candidate), gate_threshold=args.gate_threshold, generate=not args.no_generate, progress=lambda stage, detail=None: print(f"[{stage}] {detail or ''}"))
+        batch = engine.run(str(baseline), str(candidate), gate_threshold=args.gate_threshold, generate=not args.no_generate, single_roi=args.single_roi, progress=lambda stage, detail=None: print(f"[{stage}] {detail or ''}"))
+        engine.persist_roi_crops(output, asset_root=DEMO_DIR)
         json_path = Path(args.json_path).expanduser() if args.json_path else output / "result.json"
         md_path = Path(args.markdown_path).expanduser() if args.markdown_path else output / "report.md"
         html_path = Path(args.html_path).expanduser() if args.html_path else output / "report.html"
@@ -61,7 +63,7 @@ def main(argv: list[str] | None = None) -> int:
         json_path.write_text(json.dumps(batch, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
         md_path.write_text(markdown_report(batch), encoding="utf-8")
         issue_path.write_text(issue_draft(batch), encoding="utf-8")
-        write_html(batch, html_path, asset_root=DEMO_DIR)
+        write_html(batch, html_path, asset_root=DEMO_DIR, crop_root=output / "roi_crops")
         print(json.dumps({"ok": True, "pairs": batch["summary"]["total"], "regressions": batch["summary"]["regressions"], "output": str(output)}, ensure_ascii=False))
         if args.serve:
             server = make_server(engine, batch, host=args.host, port=args.port, asset_root=DEMO_DIR, output_dir=output)

@@ -192,6 +192,113 @@ class WorkbenchHTTPTests(unittest.TestCase):
         self.assertIn(b"&lt;script&gt;alert(&#x27;escaped&#x27;)&lt;/script&gt;", body)
         self.assertNotIn(b"<script>alert('escaped')</script>", body)
 
+    def test_roi_images_persist_replay_export_and_reject_unregistered_paths(self):
+        from PIL import Image
+        from engine import RegressionEngine
+        from wepm_backend import MockBackend
+        from report import write_html
+
+        baseline, candidate = self.root / "base", self.root / "cand"
+        baseline.mkdir(); candidate.mkdir()
+        from PIL import ImageDraw
+        before = Image.new("RGB", (96, 72), "white")
+        ImageDraw.Draw(before).rectangle((8, 8, 88, 24), fill="black")
+        after = before.copy()
+        ImageDraw.Draw(after).rectangle((60, 40, 80, 55), fill="gray")
+        before.save(baseline / "one.png")
+        after.save(candidate / "two.png")
+        engine = RegressionEngine(backend=MockBackend(noul=.9))
+        batch = engine.run(baseline, candidate, generate=False)
+        engine.persist_roi_crops(self.root / "output", asset_root=self.root)
+        region = batch["pairs"][0]["roi_boxes"][0]
+        self.assertTrue(region["before_crop"].startswith("output/roi_crops/"))
+        expected = (self.root / region["before_crop"]).read_bytes()
+        snapshot = json.loads(json.dumps(batch))
+        engine.close()
+        # Reopening with no engine must use persisted crops after temporary inputs vanish.
+        self.httpd.shutdown(); self.httpd.server_close(); self.thread.join(timeout=2)
+        self.httpd = server.make_server(batch=snapshot, asset_root=self.root, output_dir=self.root / "output", port=0)
+        self.thread = Thread(target=self.httpd.serve_forever, daemon=True)
+        self.thread.start()
+        self.host, self.port = self.httpd.server_address[:2]
+        self.token = self.httpd.triage_state.csrf
+        pair_id = batch["pairs"][0]["id"]
+        url = f"/api/roi-image/{pair_id}/0/before"
+        status, mime, body = self.request("GET", url)
+        self.assertEqual((status, mime, body), (200, "image/png", expected))
+        status, _, body = self.request("GET", "/api/result")
+        self.assertEqual(json.loads(body)["pairs"][0]["roi_boxes"][0]["before_crop"], url)
+        for invalid in (f"/api/roi-image/{pair_id}/-1/before", f"/api/roi-image/{pair_id}/2/before",
+                        f"/api/roi-image/{pair_id}/1/before", "/api/roi-image/other-pair/0/before",
+                        f"/api/roi-image/{pair_id}/0/baseline", f"/api/roi-image/{pair_id}/0/before?path=../secret",
+                        "/api/roi-image/%2e%2e/0/before", "/api/roi-image/../0/before"):
+            self.assertEqual(self.request("GET", invalid)[0], 404, invalid)
+        status, _, body = self.request("GET", "/api/report.html")
+        self.assertEqual(status, 200)
+        self.assertGreaterEqual(body.count(b"data:image/png;base64,"), 4)
+        self.assertIn(b"Actual WePM Model Input Crops", body)
+        self.assertIn(b"[0, 0, 96, 72]", body)
+        self.assertNotIn(str(self.root).encode(), body)
+        destination = self.root / "offline.html"
+        write_html(snapshot, destination, asset_root=self.root)
+        self.assertGreaterEqual(destination.read_text().count("data:image/png;base64,"), 4)
+        # A crop substituted with an escaping symlink is refused on every access.
+        target = self.root / region["before_crop"]
+        self.assertEqual(target.resolve().parent, (self.root / "output/roi_crops").resolve())
+        target.unlink()
+        target.symlink_to(baseline / "one.png")
+        self.assertEqual(self.request("GET", url)[0], 404)
+        # Even a current-batch entry cannot register a file outside ROI storage.
+        self.httpd.triage_state.batch["pairs"][0]["roi_boxes"][0]["before_crop"] = str(baseline / "one.png")
+        self.httpd.triage_state.register_roi_assets()
+        self.assertEqual(self.request("GET", url)[0], 404)
+        self.assertEqual(self.request("POST", url, {})[0], 404)
+
+    def test_html_explicit_crop_root_allows_external_output_only(self):
+        from PIL import Image
+        from report import write_html
+        assets = self.root / "assets"
+        crops = self.root / "external-output" / "roi_crops"
+        assets.mkdir(); crops.mkdir(parents=True)
+        image = assets / "screen.png"
+        crop = crops / "crop.png"
+        forbidden = self.root / "outside.png"
+        for path in (image, crop, forbidden):
+            Image.new("RGB", (64, 64), "white").save(path)
+        import os
+        batch = {"pairs": [{"id": "one", "baseline": str(image), "candidate": str(image),
+                            "roi_boxes": [{"index": 0, "bbox": [0, 0, 64, 64],
+                                           "before_crop": os.path.relpath(crop, assets),
+                                           "after_crop": str(forbidden)}]}]}
+        destination = self.root / "external-report.html"
+        write_html(batch, destination, asset_root=assets, crop_root=crops)
+        html = destination.read_text()
+        self.assertEqual(html.count("data:image/png;base64,"), 3)
+        self.assertIn("Recorded crop unavailable", html)
+        self.assertNotIn(str(self.root), html)
+
+    def test_api_single_roi_option_is_strict_and_forwarded(self):
+        samples = self.root / "samples"
+        for side in ("baseline", "candidate"):
+            directory = samples / side
+            directory.mkdir(parents=True)
+            (directory / "image.png").write_bytes(PNG)
+        original_run = self.engine.run
+        received = []
+
+        def run(*args, single_roi=False, **kwargs):
+            received.append(single_roi)
+            return original_run(*args, **kwargs)
+
+        self.engine.run = run
+        status, _, _ = self.request("POST", "/api/run", {"baseline_dir": "samples/baseline", "candidate_dir": "samples/candidate", "single_roi": "true"})
+        self.assertEqual(status, 400)
+        for option in (True, False):
+            status, _, body = self.request("POST", "/api/run", {"baseline_dir": "samples/baseline", "candidate_dir": "samples/candidate", "single_roi": option})
+            self.assertEqual(status, 202, body)
+            self.wait_for_idle()
+        self.assertEqual(received, [True, False])
+
     def test_upload_rejects_invalid_base64(self):
         payload = {"baseline": [{"name": "base.png", "data": "not base64"}],
                    "candidate": [{"name": "candidate.png", "data": base64.b64encode(PNG).decode()}]}

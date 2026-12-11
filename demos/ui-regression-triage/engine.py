@@ -114,46 +114,100 @@ def _region_drift(left: Any, right: Any) -> list[dict[str, Any]]:
     return output
 
 
-def _diff_roi_bbox(left: Any, right: Any) -> tuple[int, int, int, int]:
-    """Locate the focused changed UI region so MGVB sees defects at native clarity."""
+def _diff_roi_boxes(left: Any, right: Any, max_regions: int = 2) -> list[tuple[int, int, int, int]]:
+    """Cluster changed pixels on a 32×24 grid, preserving separate UI defects."""
+    if max_regions not in (1, 2):
+        raise ValueError("max_regions must be 1 or 2")
     if left.size != right.size:
         right = right.resize(left.size, Image.Resampling.BILINEAR)
     width, height = left.size
     if width < 64 or height < 64:
-        return (0, 0, width, height)
+        return [(0, 0, width, height)]
     diff = ImageChops.difference(left, right).convert("L")
     mask = diff.point(lambda p: 255 if p > 8 else 0)
-    bbox = mask.getbbox()
-    if bbox is None:
-        return (0, 0, width, height)
-    x0, y0, x1, y1 = bbox
-    if (x1 - x0) * (y1 - y0) > 0.50 * width * height:
-        # Global theme/contrast shift: focus on the densest changed card window.
-        best_score, best_box = -1, bbox
-        bw, bh = min(width, 520), min(height, 340)
-        step_x = max(1, (width - bw) // 4 or 1)
-        step_y = max(1, (height - bh) // 4 or 1)
-        for gy in range(0, max(1, height - bh + 1), step_y):
-            for gx in range(0, max(1, width - bw + 1), step_x):
-                score = sum(diff.crop((gx, gy, gx + bw, gy + bh)).tobytes())
-                if score > best_score:
-                    best_score, best_box = score, (gx, gy, gx + bw, gy + bh)
-        return best_box
-    pad_x = max(48, int((x1 - x0) * 0.25))
-    pad_y = max(48, int((y1 - y0) * 0.35))
-    x0, y0 = max(0, x0 - pad_x), max(0, y0 - pad_y)
-    x1, y1 = min(width, x1 + pad_x), min(height, y1 + pad_y)
-    if x1 - x0 < min(width, 360):
-        cx = (x0 + x1) // 2
-        half = min(width, 360) // 2
-        x0 = max(0, min(width - half * 2, cx - half))
-        x1 = min(width, x0 + half * 2)
-    if y1 - y0 < min(height, 180):
-        cy = (y0 + y1) // 2
-        half = min(height, 180) // 2
-        y0 = max(0, min(height - half * 2, cy - half))
-        y1 = min(height, y0 + half * 2)
-    return (x0, y0, x1, y1)
+    if mask.getbbox() is None:
+        return [(0, 0, width, height)]
+    cols, rows = min(32, width), min(24, height)
+    cells = {}
+    for row in range(rows):
+        for col in range(cols):
+            box = (width * col // cols, height * row // rows,
+                   width * (col + 1) // cols, height * (row + 1) // rows)
+            local = mask.crop(box).getbbox()
+            if local is not None:
+                exact = (box[0] + local[0], box[1] + local[1], box[0] + local[2], box[1] + local[3])
+                energy = sum(v for v in diff.crop(box).tobytes() if v > 8)
+                cells[(col, row)] = (exact, energy)
+
+    def union(a, b):
+        return (min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3]))
+
+    clusters = []
+    while cells:
+        cell, (box, energy) = cells.popitem()
+        pending = [cell]
+        while pending:
+            col, row = pending.pop()
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    neighbor = (col + dx, row + dy)
+                    if neighbor in cells:
+                        other, weight = cells.pop(neighbor)
+                        box, energy = union(box, other), energy + weight
+                        pending.append(neighbor)
+        clusters.append((box, energy))
+    # Join nearby text/glyph components before ranking, so one control is one ROI.
+    merged = True
+    while merged:
+        merged = False
+        for i in range(len(clusters)):
+            a, weight_a = clusters[i]
+            for j in range(i + 1, len(clusters)):
+                b, weight_b = clusters[j]
+                gap_x = max(0, a[0] - b[2], b[0] - a[2])
+                gap_y = max(0, a[1] - b[3], b[1] - a[3])
+                if gap_x <= .08 * width and gap_y <= .08 * height:
+                    clusters[i] = (union(a, b), weight_a + weight_b)
+                    clusters.pop(j)
+                    merged = True
+                    break
+            if merged:
+                break
+    boxes = []
+    for bbox, _ in sorted(clusters, key=lambda item: (-item[1], item[0]))[:max_regions]:
+        x0, y0, x1, y1 = bbox
+        if (x1 - x0) * (y1 - y0) > .50 * width * height:
+            # Preserve the original densest-card fallback for global theme changes.
+            best_score, best_box = -1, bbox
+            bw, bh = min(width, 520), min(height, 340)
+            step_x = max(1, (width - bw) // 4 or 1)
+            step_y = max(1, (height - bh) // 4 or 1)
+            for gy in range(0, max(1, height - bh + 1), step_y):
+                for gx in range(0, max(1, width - bw + 1), step_x):
+                    score = sum(diff.crop((gx, gy, gx + bw, gy + bh)).tobytes())
+                    if score > best_score:
+                        best_score, best_box = score, (gx, gy, gx + bw, gy + bh)
+            boxes.append(best_box)
+            continue
+        pad_x = max(48, int((x1 - x0) * .25))
+        pad_y = max(48, int((y1 - y0) * .35))
+        x0, y0 = max(0, x0 - pad_x), max(0, y0 - pad_y)
+        x1, y1 = min(width, x1 + pad_x), min(height, y1 + pad_y)
+        if x1 - x0 < min(width, 360):
+            target = min(width, 360)
+            x0 = max(0, min(width - target, (x0 + x1 - target) // 2))
+            x1 = x0 + target
+        if y1 - y0 < min(height, 180):
+            target = min(height, 180)
+            y0 = max(0, min(height - target, (y0 + y1 - target) // 2))
+            y1 = y0 + target
+        boxes.append((x0, y0, x1, y1))
+    return boxes
+
+
+def _diff_roi_bbox(left: Any, right: Any) -> tuple[int, int, int, int]:
+    """Compatibility wrapper returning the primary changed region."""
+    return _diff_roi_boxes(left, right, max_regions=1)[0]
 
 
 def _content(path: Path) -> list[dict[str, str]]:
@@ -201,20 +255,52 @@ class RegressionEngine:
         self._pair_index: dict[str, dict[str, Any]] = {}
         self._paths: dict[str, tuple[Path, Path]] = {}
         self._roi_root: Path | None = None
-        self._roi_paths: dict[str, tuple[Path, Path]] = {}
+        self._roi_paths: dict[str, list[tuple[Path, Path]]] = {}
 
-    def _prepare_roi_pair(self, pair_id: str, left_image: Any, right_image: Any) -> tuple[Path, Path, list[int]]:
+    def _prepare_roi_pairs(self, pair_id: str, left_image: Any, right_image: Any, max_regions: int) -> list[dict[str, Any]]:
         if right_image.size != left_image.size:
             right_image = right_image.resize(left_image.size, Image.Resampling.BILINEAR)
-        bbox = _diff_roi_bbox(left_image, right_image)
+        boxes = _diff_roi_boxes(left_image, right_image, max_regions=max_regions)
         if self._roi_root is None:
             self._roi_root = Path(tempfile.mkdtemp(prefix="wepm-ui-roi-"))
-        left_roi = self._roi_root / f"{pair_id}_before.png"
-        right_roi = self._roi_root / f"{pair_id}_after.png"
-        left_image.crop(bbox).save(left_roi)
-        right_image.crop(bbox).save(right_roi)
-        self._roi_paths[pair_id] = (left_roi, right_roi)
-        return left_roi, right_roi, list(bbox)
+        width, height = left_image.size
+        regions, paths = [], []
+        for index, bbox in enumerate(boxes):
+            before, after = left_image.crop(bbox), right_image.crop(bbox)
+            left_roi = self._roi_root / f"{pair_id}_{index}_before.png"
+            right_roi = self._roi_root / f"{pair_id}_{index}_after.png"
+            before.save(left_roi)
+            after.save(right_roi)
+            paths.append((left_roi, right_roi))
+            x0, y0, x1, y1 = bbox
+            regions.append({"index": index, "bbox": list(bbox),
+                            "norm_box": [x0 / width, y0 / height, x1 / width, y1 / height],
+                            "width": x1 - x0, "height": y1 - y0, "drift": _pixel_diff(before, after),
+                            "noul": 0.0, "category": "benign_dynamic_change", "severity": "P3",
+                            "flagged": False, "before_crop": str(left_roi), "after_crop": str(right_roi),
+                            "choice_probs": {}, "score_probs": {}, "decision_trace": {}})
+        self._roi_paths[pair_id] = paths
+        return regions
+
+    def persist_roi_crops(self, output_dir: str | Path, *, asset_root: str | Path) -> None:
+        """Keep the exact model inputs after close(), with portable relative paths."""
+        if self.last_result is None:
+            return
+        root = Path(asset_root).resolve()
+        destination = Path(output_dir).resolve() / "roi_crops"
+        if destination.is_symlink() or destination.resolve() != destination:
+            raise ValueError("Unsafe ROI storage directory")
+        destination.mkdir(parents=True, exist_ok=True)
+        import os
+        for pair in self.last_result["pairs"]:
+            for region, paths in zip(pair.get("roi_boxes", []), self._roi_paths.get(pair["id"], [])):
+                for key, source in zip(("before_crop", "after_crop"), paths):
+                    target = destination / source.name
+                    if target.is_symlink():
+                        raise ValueError("Unsafe ROI crop file")
+                    if source.resolve() != target.resolve():
+                        shutil.copyfile(source, target)
+                    region[key] = Path(os.path.relpath(target, root)).as_posix()
 
     def _embed_probe(self, path: Path) -> dict[str, Any] | None:
         if self.backend is None or not hasattr(self.backend, "embed"):
@@ -331,7 +417,7 @@ class RegressionEngine:
         return mapped
 
     def run(self, baseline_dir: str | Path, candidate_dir: str | Path, *, gate_threshold: float = .15,
-            generate: bool = True, progress: Callable[..., Any] | None = None) -> dict[str, Any]:
+            generate: bool = True, single_roi: bool = False, progress: Callable[..., Any] | None = None) -> dict[str, Any]:
         if not math.isfinite(float(gate_threshold)) or not 0 <= float(gate_threshold) <= 1:
             raise ValueError("gate_threshold must be between 0 and 1")
         started = time.perf_counter()
@@ -357,36 +443,47 @@ class RegressionEngine:
             pixel = _pixel_diff(left_image, right_image)
             regions = _region_drift(left_image, right_image)
             pair_id = hashlib.sha1(f"{left.name}\0{right.name}".encode()).hexdigest()[:12]
-            roi_left, roi_right, roi_bbox = self._prepare_roi_pair(pair_id, left_image, right_image)
-            pair = {"id": pair_id, "title": display_titles.get(left.name, left.stem.replace("_", " ").title()), "category": "benign_dynamic_change", "severity": "P3", "release": "PASS", "baseline": str(left), "candidate": str(right), "pixel_diff": pixel, "regions": regions, "roi_bbox": roi_bbox, "match": {"method": match["method"], "similarity": match["similarity"], "similarity_256": match["similarity_256"], "similarity_1024": match["similarity_1024"], "baseline_name": left.name, "candidate_name": right.name}, "timings": {"embed_s": match["embed_s"]}, "decision_trace": {}, "choice_probs": {}, "score_probs": {}, "noul": 0.0, "early_exit": False, "report": None}
+            roi_boxes = self._prepare_roi_pairs(pair_id, left_image, right_image, 1 if single_roi else 2)
+            pair = {"id": pair_id, "title": display_titles.get(left.name, left.stem.replace("_", " ").title()), "category": "benign_dynamic_change", "severity": "P3", "release": "PASS", "baseline": str(left), "candidate": str(right), "pixel_diff": pixel, "regions": regions, "roi_bbox": roi_boxes[0]["bbox"], "roi_boxes": roi_boxes, "match": {"method": match["method"], "similarity": match["similarity"], "similarity_256": match["similarity_256"], "similarity_1024": match["similarity_1024"], "baseline_name": left.name, "candidate_name": right.name}, "timings": {"embed_s": match["embed_s"]}, "decision_trace": {}, "choice_probs": {}, "score_probs": {}, "noul": 0.0, "early_exit": False, "report": None}
             total_embed_s += match["embed_s"]
             noul_started = time.perf_counter()
-            noul_result = self._decision("noul", pair, (roi_left, roi_right))
-            noul = max(0., min(1., _answer_noul(noul_result)))
-            pair["noul"] = noul
+            for region, images in zip(roi_boxes, self._roi_paths[pair_id]):
+                context = {**pair, "pixel_diff": region["drift"]} if len(roi_boxes) > 1 else pair
+                noul_result = self._decision("noul", context, images)
+                region["noul"] = max(0., min(1., _answer_noul(noul_result)))
+                region["flagged"] = region["noul"] >= gate_threshold
+                region["decision_trace"]["noul"] = noul_result
+            pair["noul"] = max(region["noul"] for region in roi_boxes)
             pair["timings"]["gate_noul_s"] = time.perf_counter() - noul_started
-            pair["decision_trace"]["noul"] = noul_result
-            if noul < gate_threshold:
-                pair["early_exit"] = True
-                pair["release"] = "PASS"
-                pair["timings"]["generate_s"] = 0.0
-            else:
-                choice_started = time.perf_counter()
-                choice_result = self._decision("choice", pair, (roi_left, roi_right))
-                pair["choice_probs"] = _probabilities(choice_result)
-                pair["category"] = _winner(pair["choice_probs"], CHOICE_CATEGORIES, "benign_dynamic_change")
-                pair["timings"]["classify_choice_s"] = time.perf_counter() - choice_started
-                score_started = time.perf_counter()
-                score_result = self._decision("score", pair, (roi_left, roi_right))
-                pair["score_probs"] = self._score_probabilities(score_result)
-                pair["severity"] = _winner(pair["score_probs"], SEVERITIES, "P2")
+            pair["decision_trace"]["noul"] = (roi_boxes[0]["decision_trace"]["noul"] if len(roi_boxes) == 1
+                                                   else [region["decision_trace"]["noul"] for region in roi_boxes])
+            flagged = [region for region in roi_boxes if region["flagged"]]
+            pair["early_exit"] = not flagged
+            pair["timings"]["generate_s"] = 0.0
+            if flagged:
+                choice_seconds = score_seconds = 0.0
+                for region in flagged:
+                    images = self._roi_paths[pair_id][region["index"]]
+                    context = {**pair, "pixel_diff": region["drift"]} if len(roi_boxes) > 1 else pair
+                    choice_started = time.perf_counter()
+                    choice_result = self._decision("choice", context, images)
+                    region["choice_probs"] = _probabilities(choice_result)
+                    region["category"] = _winner(region["choice_probs"], CHOICE_CATEGORIES, "benign_dynamic_change")
+                    choice_seconds += time.perf_counter() - choice_started
+                    score_started = time.perf_counter()
+                    score_result = self._decision("score", context, images)
+                    region["score_probs"] = self._score_probabilities(score_result)
+                    region["severity"] = _winner(region["score_probs"], SEVERITIES, "P2")
+                    score_seconds += time.perf_counter() - score_started
+                    region["decision_trace"].update({"choice": choice_result, "score": score_result})
+                primary = min(flagged, key=lambda region: (SEVERITIES.index(region["severity"]), -region["noul"]))
+                for key in ("category", "severity", "choice_probs", "score_probs"):
+                    pair[key] = primary[key]
                 pair["release"] = "BLOCK" if pair["severity"] in {"P0", "P1"} else ("HOLD" if pair["severity"] == "P2" else "REVIEW")
-                pair["timings"]["severity_score_s"] = time.perf_counter() - score_started
-                pair["decision_trace"].update({"choice": choice_result, "score": score_result})
+                pair["timings"].update({"classify_choice_s": choice_seconds, "severity_score_s": score_seconds})
+                pair["decision_trace"].update({key: primary["decision_trace"][key] for key in ("choice", "score")})
                 if generate:
                     self._generate_pair(pair)
-                else:
-                    pair["timings"]["generate_s"] = 0.0
             pairs.append(pair)
             self._paths[pair_id] = (left, right)
             if progress: progress("decide", {"completed": index, "total": len(matched), "pair_id": pair_id})
@@ -396,7 +493,7 @@ class RegressionEngine:
         runtime.setdefault("device", "cpu")
         runtime.setdefault("precision", "fp32")
         runtime.setdefault("real_model", False)
-        result = {"schema_version": 1, "pairs": pairs, "unmatched_baseline": [{"name": path.name, "path": str(path)} for path in unmatched_a], "unmatched_candidate": [{"name": path.name, "path": str(path)} for path in unmatched_b], "gate_threshold": float(gate_threshold), "runtime": runtime, "summary": {"total": len(pairs), "regressions": regressions, "early_exits": sum(pair["early_exit"] for pair in pairs), "generated": sum(bool(pair.get("report")) for pair in pairs), "embed_s": total_embed_s, "wall_s": time.perf_counter() - started}}
+        result = {"schema_version": 1, "pairs": pairs, "unmatched_baseline": [{"name": path.name, "path": str(path)} for path in unmatched_a], "unmatched_candidate": [{"name": path.name, "path": str(path)} for path in unmatched_b], "gate_threshold": float(gate_threshold), "single_roi": bool(single_roi), "runtime": runtime, "summary": {"total": len(pairs), "regressions": regressions, "early_exits": sum(pair["early_exit"] for pair in pairs), "generated": sum(bool(pair.get("report")) for pair in pairs), "embed_s": total_embed_s, "wall_s": time.perf_counter() - started}}
         self.last_result = result
         self._pair_index = {str(pair["id"]): pair for pair in pairs}
         if progress: progress("complete", {"completed": len(pairs), "total": len(pairs)})
@@ -428,14 +525,21 @@ class RegressionEngine:
                 "give the likely CSS/layout/component root cause, and provide 2 concrete fix & verification steps. "
                 "Be concise and ground every detail strictly in what is visible in the two screenshots."
             )
-            roi_left, roi_right = self._roi_paths.get(pair["id"], (Path(pair["baseline"]), Path(pair["candidate"])))
-            content = [
-                {"type": "text", "text": "BEFORE (Baseline changed region):"},
-                {"type": "image", "path": str(roi_left)},
-                {"type": "text", "text": "AFTER (Candidate changed region):"},
-                {"type": "image", "path": str(roi_right)},
-                {"type": "text", "text": visual_prompt},
-            ]
+            content = []
+            roi_paths = self._roi_paths.get(pair["id"], [])
+            single = len(pair.get("roi_boxes", [])) == 1
+            for region in pair.get("roi_boxes", []):
+                if not region["flagged"]:
+                    continue
+                roi_left, roi_right = roi_paths[region["index"]]
+                label = "" if single else f"ROI #{region['index'] + 1} {region['bbox']} | {region['category']} | {region['severity']} "
+                content.extend([
+                    {"type": "text", "text": label + "BEFORE (Baseline changed region):"},
+                    {"type": "image", "path": str(roi_left)},
+                    {"type": "text", "text": label + "AFTER (Candidate changed region):"},
+                    {"type": "image", "path": str(roi_right)},
+                ])
+            content.append({"type": "text", "text": visual_prompt if single else visual_prompt + " Cover every labeled ROI and its visible defect in the report."})
             text, finish = _text(self.backend.generate(content, max_new_tokens=220))
         pair["report"] = {"text": text, "finish_reason": finish}
         pair.setdefault("timings", {})["generate_s"] = time.perf_counter() - started

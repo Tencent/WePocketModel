@@ -586,6 +586,53 @@ def feed(dynamic=False):
     return c
 
 
+def multi_region_order(regression=False):
+    """Keep the order body identical while separating header and footer defects."""
+    c = Canvas()
+    c.rect((0, 0, 960, 78), "#FFFFFF")
+    brand(c, 40, 25, label="{{ORG_TITLE_ERR}}" if regression else "morrow", size=24)
+    c.icon("lock", 786, 40, MUTED, 16)
+    c.text((803, 34), "Secure checkout", 12, MUTED)
+    c.line([(0, 78), (960, 78)])
+
+    c.text((40, 111), "One last look before it grows.", 30, INK, True)
+    c.text((40, 155), "Review your order and delivery details, then make it yours.", 14, MUTED)
+    c.rect((40, 199, 920, 361), "#FFFFFF", radius=14, outline=LINE)
+    seedling(c, (61, 219, 176, 340))
+    c.text((201, 226), "Sunday planter", 21, INK, True)
+    c.text((201, 261), "Sage / medium", 13, MUTED)
+    c.badge((201, 299), "READY TO SHIP", size=9, padding=9, height=23)
+    c.text((736, 249), "Quantity 1", 12, MUTED)
+    c.text((895, 250), "$68.00", 18, INK, True, "rt")
+    c.rect((40, 385, 590, 523), "#FFFFFF", radius=13, outline=LINE)
+    c.icon("check", 68, 412, TEAL, 17)
+    c.text((88, 405), "Delivery details", 15, INK, True)
+    c.text((63, 444), "Jamie Lee  ·  62 Linden Avenue", 13, INK)
+    c.text((63, 472), "Portland, OR 97205, United States", 12, MUTED)
+    c.rect((614, 385, 920, 523), "#FFFFFF", radius=13, outline=LINE)
+    c.text((637, 407), "Order details", 15, INK, True)
+    for yy, label, amount in ((446, "Shipping", "$16.00"), (476, "Estimated tax", "$5.00")):
+        c.text((637, yy), label, 12, MUTED)
+        c.text((896, yy), amount, 13, INK, anchor="rt")
+
+    c.rect((0, 552, 960, 640), "#FFFFFF")
+    c.line([(0, 552), (960, 552)])
+    c.text((40, 577), "Your order is ready.", 16, INK, True)
+    c.text((40, 603), "Encrypted payment · thoughtful delivery", 11, MUTED)
+    c.text((539, 584), "Total", 14, MUTED)
+    c.text((682, 579), "$89.00", 23, INK, True, "rt")
+    if regression:
+        # A collapsed fixed-height action overlaps the separate summary column.
+        # Crop the rendered button itself so both text and control are cut off.
+        fragment = Canvas((216, 48), "#FFFFFF")
+        fragment.button((0, 0, 216, 48), "Confirm Order", icon="arrow")
+        region = fragment.image.crop((0, 0, 151 * SCALE, 29 * SCALE))
+        c.image.paste(region, (596 * SCALE, 578 * SCALE))
+    else:
+        c.button((704, 572, 920, 620), "Confirm Order", icon="arrow")
+    return c
+
+
 CASES = [
     {
         "id": "checkout_cta_clipped",
@@ -659,6 +706,20 @@ CASES = [
         "description": "Only routine dynamic values change: status time 09:41 to 14:28, battery level, the date and the unread notification count. Layout and all substantive content remain unchanged.",
         "license": LICENSE,
     },
+    {
+        "id": "multi_region_header_and_cta",
+        "title": "Order review header and confirmation action",
+        "title_zh": "订单复核页眉与确认操作",
+        "baseline": "baseline/screen_p2.png",
+        "candidate": "candidate/screen_v8.png",
+        "expected_regression": True,
+        "expected_category": "layout_overlap_or_clipping",
+        "expected_categories": ["wrong_state_or_copy", "layout_overlap_or_clipping"],
+        "expected_severity": "P0",
+        "multi_region": True,
+        "description": "Two spatially separated regressions: the top header leaks the unresolved {{ORG_TITLE_ERR}} organization-title token (wrong_state_or_copy), while the footer Confirm Order primary action is severely clipped and overlaps the Total summary (layout_overlap_or_clipping). The large intervening order body remains pixel-identical.",
+        "license": LICENSE,
+    },
 ]
 
 
@@ -668,7 +729,7 @@ def main():
     args = parser.parse_args()
     root = args.output.expanduser().resolve()
     root.mkdir(parents=True, exist_ok=True)
-    renderers = (checkout, analytics, dark_billing, pricing, profile, feed)
+    renderers = (checkout, analytics, dark_billing, pricing, profile, feed, multi_region_order)
     for folder in ("baseline", "candidate"):
         (root / folder).mkdir(exist_ok=True)
     for case, renderer in zip(CASES, renderers):
@@ -678,7 +739,7 @@ def main():
             print(f"{case['id']}: {case[variant]} ({target.stat().st_size:,} bytes)")
     manifest = root / "manifest.json"
     manifest.write_text(json.dumps({"cases": CASES}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"Wrote 6 cases and 12 original PNGs to {root}")
+    print(f"Wrote {len(CASES)} cases and {len(CASES) * 2} original PNGs to {root}")
 
 
 if __name__ == "__main__":

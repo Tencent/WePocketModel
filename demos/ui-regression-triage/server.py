@@ -81,6 +81,12 @@ class _State:
         self.engine, self.root, self.output = engine, root, output
         self.batch = copy.deepcopy(batch if batch is not None else getattr(engine, "last_result", None))
         self.roots = list(dict.fromkeys([root, *sample_roots, output / "uploads"]))
+        crop_root = output / "roi_crops"
+        self.roi_roots = [crop_root] if not crop_root.is_symlink() and crop_root.resolve() == crop_root else []
+        roi_root = getattr(engine, "_roi_root", None)
+        if roi_root is not None:
+            self.roi_roots.append(Path(roi_root).resolve())
+        self.roi_assets: dict[tuple[str, int, str], Path] = {}
         self.sample_roots = sample_roots
         self.uploads: dict[str, tuple[Path, Path]] = {}
         self.assets: dict[str, Path] = {}
@@ -95,6 +101,54 @@ class _State:
         self.last_error: str | None = None
         self.closed = False
         self.csrf = secrets.token_urlsafe(24)
+        self.register_roi_assets()
+
+    def register_roi_assets(self) -> None:
+        """Register only this batch's crops within explicit ROI storage roots."""
+        roi_root = getattr(self.engine, "_roi_root", None)
+        if roi_root is not None:
+            trusted = Path(roi_root).resolve()
+            if trusted not in self.roi_roots:
+                self.roi_roots.append(trusted)
+        registered = {}
+        for pair in (self.batch or {}).get("pairs", []):
+            pair_id = str(pair.get("id", ""))
+            if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", pair_id):
+                continue
+            for region in pair.get("roi_boxes", []):
+                index = region.get("index")
+                if type(index) is not int or index not in (0, 1):
+                    continue
+                for side in ("before", "after"):
+                    value = region.get(side + "_crop")
+                    if not isinstance(value, (str, Path)) or not str(value):
+                        continue
+                    try:
+                        path = Path(value)
+                        if not path.is_absolute():
+                            path = self.root / path
+                        resolved = path.resolve(strict=True)
+                        if path.is_symlink() or not _under(resolved, self.roi_roots):
+                            continue
+                        if resolved.suffix.lower() != ".png" or not resolved.is_file() or resolved.stat().st_size > MAX_IMAGE:
+                            continue
+                        registered[(pair_id, index, side)] = resolved
+                    except (OSError, RuntimeError, ValueError):
+                        continue
+        self.roi_assets = registered
+
+    def roi_asset(self, pair_id: str, index: int, side: str) -> Path | None:
+        with self.lock:
+            path = self.roi_assets.get((pair_id, index, side))
+        if path is None:
+            return None
+        try:
+            resolved = path.resolve(strict=True)
+            if resolved == path and _under(resolved, self.roi_roots) and resolved.is_file() and resolved.stat().st_size <= MAX_IMAGE:
+                return resolved
+        except (OSError, RuntimeError, ValueError):
+            pass
+        return None
 
     def emit(self, event: str, payload: dict[str, Any]) -> None:
         with self.condition:
@@ -152,6 +206,11 @@ class _State:
         for raw, public in zip(source.get("pairs", []), result.get("pairs", [])):
             for key in ("baseline", "candidate"):
                 public[key] = self.asset(raw.get(key))
+            for region in public.get("roi_boxes", []):
+                index = region.get("index")
+                for side in ("before", "after"):
+                    region[side + "_crop"] = (f"/api/roi-image/{public['id']}/{index}/{side}"
+                                                     if self.roi_asset(str(public["id"]), index, side) else None)
         for key in ("unmatched_baseline", "unmatched_candidate"):
             items = []
             for raw in source.get(key, []):
@@ -184,6 +243,8 @@ class _State:
         def worker() -> None:
             try:
                 result = work()
+                if operation == "run" and hasattr(self.engine, "persist_roi_crops"):
+                    self.engine.persist_roi_crops(self.output, asset_root=self.root)
                 with self.lock:
                     if operation == "generate":
                         if not isinstance(result, dict):
@@ -201,6 +262,7 @@ class _State:
                         if not isinstance(result, dict) or not isinstance(result.get("pairs"), list):
                             raise ValueError("Engine returned an invalid batch result")
                         self.batch = copy.deepcopy(result)
+                    self.register_roi_assets()
                 self.emit("result", {"job_id": job_id, "message": "Inference complete"})
             except Exception as exc:
                 LOGGER.exception("%s failed", operation)
@@ -244,6 +306,10 @@ class _State:
             for key in ("baseline", "candidate"):
                 url = self.asset(raw.get(key))
                 pair[key] = str(self.assets[url.split("=", 1)[1]]) if url else ""
+            for region in pair.get("roi_boxes", []):
+                for side in ("before", "after"):
+                    approved = self.roi_asset(str(pair["id"]), region.get("index"), side)
+                    region[side + "_crop"] = str(approved) if approved else ""
         return exported
 
 
@@ -368,6 +434,17 @@ def make_server(engine: Any = None, batch: dict[str, Any] | None = None, host: s
                     self._json(state.public_batch())
                 elif route.path == "/api/events":
                     self._events()
+                elif route.path.startswith("/api/roi-image/"):
+                    match = re.fullmatch(r"/api/roi-image/([A-Za-z0-9_-]{1,80})/([01])/(before|after)", route.path)
+                    path = state.roi_asset(match[1], int(match[2]), match[3]) if match and not route.query else None
+                    if path is None:
+                        self._error(404, "ROI image not registered in the current batch")
+                        return
+                    image = path.read_bytes()
+                    if _mime(image) != "image/png":
+                        self._error(415, "Only registered PNG crops are served")
+                        return
+                    self._send(image, "image/png")
                 elif route.path == "/assets":
                     query = parse_qs(route.query)
                     token = (query.get("token") or [""])[0]
@@ -475,7 +552,11 @@ def make_server(engine: Any = None, batch: dict[str, Any] | None = None, host: s
                     else:
                         baseline = state.sample_dir(payload.get("baseline_dir"), "sample_screens/baseline")
                         candidate = state.sample_dir(payload.get("candidate_dir"), "sample_screens/candidate")
-                    job = state.start("run", lambda: state.engine.run(str(baseline), str(candidate), gate_threshold=threshold, generate=generate, progress=state.progress))
+                    single_roi = payload.get("single_roi", False)
+                    if not isinstance(single_roi, bool):
+                        raise ValueError("single_roi must be a boolean")
+                    options = {"single_roi": single_roi} if "single_roi" in payload else {}
+                    job = state.start("run", lambda: state.engine.run(str(baseline), str(candidate), gate_threshold=threshold, generate=generate, progress=state.progress, **options))
                 else:
                     pair_id = str(payload.get("id", ""))
                     with state.lock:

@@ -71,6 +71,23 @@
       "expected_severity": "P3",
       "description": "Only routine dynamic values change: status time 09:41 to 14:28, battery level, the date and the unread notification count. Layout and all substantive content remain unchanged.",
       "license": "CC0-1.0; original Pillow-generated interface artwork; system fonts are rendered, not redistributed."
+    },
+    {
+      "id": "multi_region_header_and_cta",
+      "title": "Order review header and confirmation action",
+      "title_zh": "订单复核页眉与确认操作",
+      "baseline": "baseline/screen_p2.png",
+      "candidate": "candidate/screen_v8.png",
+      "expected_regression": true,
+      "expected_category": "layout_overlap_or_clipping",
+      "expected_categories": [
+        "wrong_state_or_copy",
+        "layout_overlap_or_clipping"
+      ],
+      "expected_severity": "P0",
+      "multi_region": true,
+      "description": "Two spatially separated regressions: the top header leaks the unresolved {{ORG_TITLE_ERR}} organization-title token (wrong_state_or_copy), while the footer Confirm Order primary action is severely clipped and overlaps the Total summary (layout_overlap_or_clipping). The large intervening order body remains pixel-identical.",
+      "license": "CC0-1.0; original Pillow-generated interface artwork; system fonts are rendered, not redistributed."
     }
   ]
 }

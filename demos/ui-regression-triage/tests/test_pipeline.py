@@ -128,6 +128,108 @@ class PipelineTests(unittest.TestCase):
         self.assertLessEqual(gx1 - gx0, 520)
         self.assertLessEqual(gy1 - gy0, 340)
 
+    def multi_region_images(self):
+        baseline, candidate = self.root / "baseline", self.root / "candidate"
+        baseline.mkdir(); candidate.mkdir()
+        left = Image.new("RGB", (960, 640), (240, 240, 240))
+        draw = ImageDraw.Draw(left)
+        draw.rectangle((100, 170, 860, 470), fill=(150, 180, 170))
+        right = left.copy()
+        draw = ImageDraw.Draw(right)
+        draw.rectangle((90, 24, 290, 52), fill=(20, 80, 60))
+        draw.rectangle((600, 570, 920, 620), fill=(20, 80, 60))
+        left.save(baseline / "base.png"); right.save(candidate / "changed.png")
+        return baseline, candidate, left, right
+
+    def test_two_separate_rois_and_single_roi_ablation(self):
+        from engine import _diff_roi_boxes
+        baseline, candidate, left, right = self.multi_region_images()
+        boxes = _diff_roi_boxes(left, right)
+        self.assertEqual(len(boxes), 2)
+        top, bottom = sorted(boxes, key=lambda box: box[1])
+        self.assertLess(top[3], bottom[1])
+        for box, defect in ((top, (90, 24, 291, 53)), (bottom, (600, 570, 921, 621))):
+            self.assertLessEqual(box[0], defect[0]); self.assertLessEqual(box[1], defect[1])
+            self.assertGreaterEqual(box[2], defect[2]); self.assertGreaterEqual(box[3], defect[3])
+        self.assertEqual(_diff_roi_boxes(left, right, max_regions=1), [boxes[0]])
+        engine = RegressionEngine(backend=MockBackend(noul=.9))
+        self.addCleanup(engine.close)
+        pair = engine.run(baseline, candidate, single_roi=True)["pairs"][0]
+        self.assertEqual(len(pair["roi_boxes"]), 1)
+        self.assertEqual(pair["roi_bbox"], pair["roi_boxes"][0]["bbox"])
+        self.assertEqual(engine.backend.calls.count("noul"), 1)
+        self.assertEqual(engine.backend.calls.count("choice"), 1)
+        self.assertEqual(engine.backend.calls.count("score"), 1)
+        self.assertEqual(engine.backend.calls.count("generate"), 1)
+
+    def test_multi_roi_gates_aggregation_and_all_flagged_generate_inputs(self):
+        baseline, candidate, _, _ = self.multi_region_images()
+
+        class RegionBackend(MockBackend):
+            def __init__(self, gates, severities):
+                super().__init__()
+                self.gates, self.severities = gates, severities
+                self.decisions = []
+
+            def decide(self, request, images=()):
+                kind = request["questions"]["q"]["type"]
+                index = int(Path(images[0]).stem.rsplit("_", 2)[1])
+                self.noul = self.gates[index]
+                self.severity = self.severities[index]
+                self.category = ("layout_overlap_or_clipping", "wrong_state_or_copy")[index]
+                self.decisions.append((kind, index, tuple(images)))
+                return super().decide(request, images)
+
+        for gates, severities, expected_indices, expected_primary in (
+            ((.05, .9), ("P0", "P1"), [1], 1),
+            ((.95, .8), ("P1", "P0"), [0, 1], 1),
+            ((.8, .95), ("P1", "P1"), [0, 1], 1),
+            ((.05, .1), ("P0", "P1"), [], None),
+        ):
+            with self.subTest(gates=gates, severities=severities):
+                backend = RegionBackend(gates, severities)
+                engine = RegressionEngine(backend=backend)
+                self.addCleanup(engine.close)
+                pair = engine.run(baseline, candidate, gate_threshold=.15)["pairs"][0]
+                self.assertEqual(pair["noul"], max(gates))
+                self.assertEqual(pair["early_exit"], not expected_indices)
+                self.assertEqual(backend.calls.count("noul"), 2)
+                for kind in ("choice", "score"):
+                    self.assertEqual([index for call, index, _ in backend.decisions if call == kind], expected_indices)
+                if not expected_indices:
+                    self.assertNotIn("generate", backend.calls)
+                    self.assertEqual(pair["timings"]["generate_s"], 0.0)
+                    continue
+                primary = pair["roi_boxes"][expected_primary]
+                self.assertEqual((pair["category"], pair["severity"]), (primary["category"], primary["severity"]))
+                self.assertEqual(pair["release"], "BLOCK")
+                actual = [item["path"] for item in backend.last_generate_content if item["type"] == "image"]
+                expected = [region[key] for region in pair["roi_boxes"] if region["flagged"] for key in ("before_crop", "after_crop")]
+                self.assertEqual(actual, expected)
+                self.assertEqual(len(actual), 2 * len(expected_indices))
+                self.assertEqual(backend.calls.count("generate"), 1)
+                for region in pair["roi_boxes"]:
+                    with Image.open(region["before_crop"]) as crop:
+                        self.assertEqual(crop.size, (region["width"], region["height"]))
+
+    def test_all_seven_samples_pass_cli_preflight(self):
+        import contextlib
+        import io
+        from app import main, parser
+        manifest = json.loads((DEMO / "sample_screens" / "manifest.json").read_text())
+        self.assertEqual(len(manifest["cases"]), 7)
+        self.assertTrue(parser().parse_args(["--single-roi"]).single_roi)
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = main(["--baseline", str(DEMO / "sample_screens" / "baseline"),
+                         "--candidate", str(DEMO / "sample_screens" / "candidate"), "--check-inputs"])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(output.getvalue()), {"ok": True, "baseline": 7, "candidate": 7})
+        from engine import _diff_roi_boxes
+        case = next(case for case in manifest["cases"] if case.get("multi_region"))
+        with Image.open(DEMO / "sample_screens" / case["baseline"]) as before, Image.open(DEMO / "sample_screens" / case["candidate"]) as after:
+            self.assertEqual(len(_diff_roi_boxes(before.convert("RGB"), after.convert("RGB"))), 2)
+
     def test_backend_routes_are_lazy_and_named(self):
         model = self.root / "model"
         model.mkdir()
