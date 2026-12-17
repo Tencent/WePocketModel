@@ -103,7 +103,8 @@ def _run_index(path: str, dim: int, lib_id: str, force: bool):
     files = list_images(path)
     meta = load_metadata(lib_id)
     embmeta = load_embmeta(lib_id, dim)
-    done_md5s = set(embmeta.get("md5s", []))
+    prev_md5s = list(embmeta.get("md5s", []))
+    done_md5s = set(prev_md5s)
 
     if force:
         done_md5s = set()
@@ -143,7 +144,7 @@ def _run_index(path: str, dim: int, lib_id: str, force: bool):
             save_embmeta(lib_id, dim, [])
             emb_path.unlink(missing_ok=True)
 
-    md5s = list(done_md5s)
+    md5s = [md5 for md5 in prev_md5s if md5 in done_md5s]
     for idx, (md5, p) in enumerate(pending, start=1):
         set_progress(
             stage="embedding", done=idx, current=p.name,
