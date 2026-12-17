@@ -82,7 +82,8 @@ def make_thumbnail(path: Path, md5: str) -> bool:
     try:
         with Image.open(path) as im:
             im = ImageOps.exif_transpose(im)
-            im.convert("RGB").thumbnail(config.THUMB_SIZE)
+            im = im.convert("RGB")
+            im.thumbnail(config.THUMB_SIZE)
             im.save(dst, "JPEG", quality=82)
         return True
     except Exception:
