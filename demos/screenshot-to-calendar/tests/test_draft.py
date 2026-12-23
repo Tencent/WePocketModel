@@ -3,6 +3,21 @@ from extraction import parse_extraction
 
 
 class DraftTests(unittest.TestCase):
+    def test_bold_labels_without_list_markers(self):
+        for separator in ("\n", "；"):
+            with self.subTest(separator=separator):
+                text = separator.join(
+                    [
+                        "**活动名称**：开放日",
+                        "**开始时间**：2027-04-09 14:30",
+                        "**结束时间**：2027-04-09 16:00",
+                    ]
+                )
+                draft = parse_extraction(text)
+                self.assertEqual(draft["title"], "开放日")
+                self.assertEqual(draft["start"], "2027-04-09T14:30:00")
+                self.assertEqual(draft["end"], "2027-04-09T16:00:00")
+
     def test_reported_range_in_start_field_prefills_both_inputs(self):
         raw = "2026年11月11日14:00 至 11月11日17:30"
         d = parse_extraction(

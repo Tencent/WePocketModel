@@ -172,7 +172,9 @@ def parse_extraction(text):
     )
     pending = None
     for line in lines.splitlines():
-        line = re.sub(r"^\s*(?:[-*•]|\d+[.)、])\s*", "", line).replace("**", "").strip()
+        # Remove bold markers before a leading * can be mistaken for a bullet.
+        line = line.replace("**", "")
+        line = re.sub(r"^\s*(?:[-*•]|\d+[.)、])\s*", "", line).strip()
         pair = re.split(r"[:：]", line, maxsplit=1)
         key = KEYS.get(pair[0].strip().lower()) if len(pair) == 2 else None
         if key:
