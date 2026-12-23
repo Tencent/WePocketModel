@@ -1,10 +1,13 @@
 export function dateKey(value) {
   return `${String(value.getFullYear()).padStart(4, "0")}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
 }
-export function localDay(key) {
+export function localDay(key, dayOffset = 0) {
   const [year, month, day] = key.split("-").map(Number);
-  const result = new Date(2000, month - 1, day);
-  result.setFullYear(year);
+  // Apply midnight on the target date. A DST gap in a placeholder year or
+  // on the preceding day must not carry 01:00 into a normal day.
+  const result = new Date(0);
+  result.setFullYear(year, month - 1, day + dayOffset);
+  result.setHours(0, 0, 0, 0);
   return result;
 }
 export function isCalendarDay(key) {
@@ -32,8 +35,7 @@ export function monthGrid(year, month) {
 }
 export function monthRange(year, month) {
   const days = monthGrid(year, month);
-  const last = localDay(days.at(-1));
-  last.setDate(last.getDate() + 1);
+  const last = localDay(days.at(-1), 1);
   return {
     start_day: days[0],
     end_day: dateKey(last),
@@ -44,8 +46,7 @@ export function monthRange(year, month) {
 export function onDay(event, key) {
   if (event.all_day) return event.start <= key && event.end >= key;
   const start = localDay(key),
-    end = localDay(key);
-  end.setDate(end.getDate() + 1);
+    end = localDay(key, 1);
   return new Date(event.start) < end && new Date(event.end) > start;
 }
 export function editorEvent(event) {

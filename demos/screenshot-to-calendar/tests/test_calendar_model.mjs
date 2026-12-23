@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   dateKey,
+  localDay,
   monthGrid,
   onDay,
   editorEvent,
@@ -73,6 +74,36 @@ test("range follows local midnights through DST, never assumes 24 hour days", ()
   assert.equal(range.start_day, "2026-02-23");
   assert.equal(dateKey(new Date(range.start_utc)), range.start_day);
   assert.equal(dateKey(new Date(range.end_utc)), range.end_day);
+});
+function useSaoPaulo(t) {
+  const previous = process.env.TZ;
+  t.after(() => {
+    if (previous === undefined) delete process.env.TZ;
+    else process.env.TZ = previous;
+  });
+  process.env.TZ = "America/Sao_Paulo";
+}
+test("a midnight DST gap does not shift the same date in another year", (t) => {
+  useSaoPaulo(t);
+  const event = {
+    start: "2026-10-08T00:15:00-03:00",
+    end: "2026-10-08T00:30:00-03:00",
+  };
+  assert.equal(onDay(event, "2026-10-08"), true);
+  assert.equal(dateKey(localDay("0042-10-08")), "0042-10-08");
+});
+test("the day after a midnight DST gap starts at its own midnight", (t) => {
+  useSaoPaulo(t);
+  const event = {
+    start: "2018-11-05T00:15:00-02:00",
+    end: "2018-11-05T00:30:00-02:00",
+  };
+  assert.equal(onDay(event, "2018-11-04"), false);
+  assert.equal(onDay(event, "2018-11-05"), true);
+});
+test("the six-week range ends at midnight after a skipped midnight", (t) => {
+  useSaoPaulo(t);
+  assert.equal(monthRange(2000, 8).end_utc, "2000-10-09T02:00:00.000Z");
 });
 test("agenda orders timed events by instant across UTC offsets", () => {
   const early = {
