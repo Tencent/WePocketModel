@@ -484,7 +484,7 @@ class CpuPreparationRecoveryTests(unittest.TestCase):
                                         + struct.pack("<H", bits))
 
     def source_bytes(self):
-        return {str(path.relative_to(self.source)): path.read_bytes()
+        return {path.relative_to(self.source).as_posix(): path.read_bytes()
                 for path in self.source.rglob("*") if path.is_file()}
 
     def assert_no_staging(self, *extra_names):
@@ -563,7 +563,15 @@ class CpuPreparationRecoveryTests(unittest.TestCase):
         self.assertEqual(self.source_bytes(), before)
         self.assert_no_staging()
 
-    def test_existing_directory_file_and_symlink_targets_are_preserved(self):
+    def make_directory_link(self, link, target):
+        try:
+            link.symlink_to(target, target_is_directory=True)
+        except OSError as error:
+            if getattr(error, "winerror", None) == 1314:
+                self.skipTest("Windows symlink privilege is unavailable")
+            raise
+
+    def test_existing_directory_and_file_targets_are_preserved(self):
         import prepare_cpu
         self.write_weight("weight.safetensors", 0x3f80)
         empty = self.base / "empty"
@@ -573,21 +581,35 @@ class CpuPreparationRecoveryTests(unittest.TestCase):
         (existing / "keep").write_bytes(b"preserve existing data")
         existing_file = self.base / "existing-file"
         existing_file.write_bytes(b"preserve existing file")
-        existing_link = self.base / "existing-link"
-        existing_link.symlink_to(existing, target_is_directory=True)
-        dangling_link = self.base / "dangling-link"
-        dangling_link.symlink_to(self.base / "missing", target_is_directory=True)
         before = self.source_bytes()
-        for target in (empty, existing, existing_file, existing_link, dangling_link):
+        for target in (empty, existing, existing_file):
             with self.subTest(target=target.name), self.assertRaisesRegex(ValueError, "new directory"):
                 prepare_cpu.prepare(self.source, target)
         self.assertEqual(list(empty.iterdir()), [])
         self.assertEqual((existing / "keep").read_bytes(), b"preserve existing data")
         self.assertEqual(existing_file.read_bytes(), b"preserve existing file")
+        self.assertEqual(self.source_bytes(), before)
+        self.assert_no_staging("empty", "existing", "existing-file")
+
+    def test_existing_symlink_targets_are_preserved(self):
+        import prepare_cpu
+        self.write_weight("weight.safetensors", 0x3f80)
+        existing = self.base / "existing"
+        existing.mkdir()
+        (existing / "keep").write_bytes(b"preserve existing data")
+        existing_link = self.base / "existing-link"
+        dangling_link = self.base / "dangling-link"
+        self.make_directory_link(existing_link, existing)
+        self.make_directory_link(dangling_link, self.base / "missing")
+        before = self.source_bytes()
+        for target in (existing_link, dangling_link):
+            with self.subTest(target=target.name), self.assertRaisesRegex(ValueError, "new directory"):
+                prepare_cpu.prepare(self.source, target)
+        self.assertEqual((existing / "keep").read_bytes(), b"preserve existing data")
         self.assertEqual(existing_link.readlink(), existing)
         self.assertEqual(dangling_link.readlink(), self.base / "missing")
         self.assertEqual(self.source_bytes(), before)
-        self.assert_no_staging("empty", "existing", "existing-file", "existing-link", "dangling-link")
+        self.assert_no_staging("existing", "existing-link", "dangling-link")
 
     def test_same_or_nested_target_keeps_source_unchanged(self):
         import prepare_cpu
@@ -629,6 +651,7 @@ class CpuPreparationRecoveryTests(unittest.TestCase):
         self.write_weight("weight.safetensors", 0x3f80)
         before = self.source_bytes()
         repack = prepare_cpu.repack
+        created = []
         for kind in ("directory", "file", "symlink"):
             target = self.base / f"late-{kind}"
 
@@ -640,19 +663,21 @@ class CpuPreparationRecoveryTests(unittest.TestCase):
                 elif kind == "file":
                     target.write_bytes(b"preserve late file")
                 else:
-                    target.symlink_to(self.base / "missing", target_is_directory=True)
+                    self.make_directory_link(target, self.base / "missing")
+                created.append(target.name)
                 return record
 
             with self.subTest(kind=kind):
                 with patch.object(prepare_cpu, "repack", side_effect=create_conflict):
                     with self.assertRaises(FileExistsError):
                         prepare_cpu.prepare(self.source, target)
+                if kind == "symlink":
+                    self.assertEqual(target.readlink(), self.base / "missing")
         self.assertEqual((self.base / "late-directory" / "keep").read_bytes(),
                          b"preserve late directory")
         self.assertEqual((self.base / "late-file").read_bytes(), b"preserve late file")
-        self.assertEqual((self.base / "late-symlink").readlink(), self.base / "missing")
         self.assertEqual(self.source_bytes(), before)
-        self.assert_no_staging("late-directory", "late-file", "late-symlink")
+        self.assert_no_staging(*created)
 
     def test_rename_failure_cleans_staging_without_creating_target(self):
         import prepare_cpu
