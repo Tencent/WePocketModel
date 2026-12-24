@@ -213,14 +213,15 @@ def encode(runtime, samples, dims):
 
 def save_cache(path, identity, matrices):
     # One atomic file avoids pairing metadata from one run with arrays from another.
-    with tempfile.NamedTemporaryFile(dir=path.parent, suffix=".npz", delete=False) as stream:
-        temporary = Path(stream.name)
-        try:
+    stream = tempfile.NamedTemporaryFile(dir=path.parent, suffix=".npz", delete=False)
+    temporary = Path(stream.name)
+    try:
+        # Close before replacing or removing the file on Windows.
+        with stream:
             np.savez(stream, metadata=np.array(json.dumps(identity, sort_keys=True)), **matrices)
-            stream.flush()
-            os.replace(temporary, path)
-        finally:
-            temporary.unlink(missing_ok=True)
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def load_cache(path, identity, samples, dims):
