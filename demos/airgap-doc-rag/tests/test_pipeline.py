@@ -14,6 +14,7 @@ import urllib.request
 from dataclasses import asdict
 from pathlib import Path
 
+import numpy as np
 from PIL import Image
 
 DEMO_DIR = Path(__file__).resolve().parents[1]
@@ -59,6 +60,23 @@ class AirGapDocRAGTests(unittest.TestCase):
         second = rag.build_index()
         self.assertEqual(second["encoded_pages"], 0)
         self.assertEqual(second["cache_hits"], 11)
+
+    def test_stale_page_order_never_relabels_cached_vectors(self) -> None:
+        rag = AirGapDocRAG(MockWePMBackend(embedding_dim=128), self.docs_dir, cache_dir=self.cache_dir)
+        rag.build_index()
+        original = rag.tile_embeddings.copy()
+        _, metadata = rag._cache_paths()
+        old_metadata = metadata.read_bytes()
+
+        # Simulate interruption between writing a reordered archive and its metadata.
+        rag.pages.reverse()
+        rag.build_index(force=True)
+        metadata.write_bytes(old_metadata)
+        rag.pages.reverse()
+        rag.build_index()
+
+        np.testing.assert_array_equal(rag.tile_embeddings, original)
+        self.assertEqual(rag.build_index()["cache_hits"], len(rag.pages))
 
     def test_hybrid_recall_rerank_and_abstain(self) -> None:
         backend = MockWePMBackend(embedding_dim=128)

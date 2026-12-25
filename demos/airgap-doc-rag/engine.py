@@ -524,15 +524,18 @@ class AirGapDocRAG:
         if not force and npz_path.is_file() and meta_path.is_file():
             try:
                 saved_meta = json.loads(meta_path.read_text(encoding="utf-8"))
-                saved_npz = np.load(npz_path)
-                if (
-                    saved_meta.get("embedding_dim") == self.backend.embedding_dim
-                    and "tile_vectors" in saved_npz
-                ):
-                    mat = saved_npz["tile_vectors"]
-                    for idx, digest in enumerate(saved_meta.get("sha256", [])):
-                        if idx < len(mat):
-                            cached_tiles[digest] = mat[idx]
+                # The archive and sidecar are written separately. Never apply a
+                # different run's page order to the rows of this matrix.
+                with np.load(npz_path) as saved_npz:
+                    digests = saved_meta.get("sha256")
+                    if (
+                        saved_meta.get("embedding_dim") == self.backend.embedding_dim
+                        and "sha256" in saved_npz
+                        and saved_npz["sha256"].tolist() == digests
+                    ):
+                        mat = saved_npz["tile_vectors"]
+                        if mat.shape == (len(digests), len(TILE_BOXES), self.backend.embedding_dim):
+                            cached_tiles = dict(zip(digests, mat))
             except Exception:
                 cached_tiles = {}
 
@@ -556,7 +559,8 @@ class AirGapDocRAG:
         self.tile_embeddings = tile_matrix
         self.embeddings = tile_matrix[:, 0, :]
 
-        np.savez_compressed(npz_path, tile_vectors=tile_matrix, vectors=self.embeddings)
+        digests = [p.sha256 for p in self.pages]
+        np.savez_compressed(npz_path, tile_vectors=tile_matrix, vectors=self.embeddings, sha256=digests)
         meta_path.write_text(
             json.dumps(
                 {
@@ -564,7 +568,7 @@ class AirGapDocRAG:
                     "model": self.backend.info.model_spec,
                     "embedding_dim": self.backend.embedding_dim,
                     "views_per_page": len(TILE_BOXES),
-                    "sha256": [p.sha256 for p in self.pages],
+                    "sha256": digests,
                     "files": [p.file for p in self.pages],
                 },
                 indent=2,
