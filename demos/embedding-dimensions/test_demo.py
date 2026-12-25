@@ -266,6 +266,26 @@ class CacheAndFlowTests(unittest.TestCase):
         return demo.run_comparison(self.factory, self.samples, self.dims,
                                    identity or self.identity, self.output, reuse=reuse)
 
+    def test_cache_closes_before_replace_and_preserves_previous_file_on_failure(self):
+        path = self.output / "embeddings.npz"
+        path.write_bytes(b"previous")
+        save = np.savez
+        streams = []
+
+        def record(stream, **kwargs):
+            streams.append(stream)
+            save(stream, **kwargs)
+
+        def fail_replace(source, target):
+            self.assertTrue(streams[0].closed)
+            raise OSError("cannot publish")
+
+        with patch.object(demo.np, "savez", record), patch.object(demo.os, "replace", fail_replace):
+            with self.assertRaisesRegex(OSError, "cannot publish"):
+                demo.save_cache(path, self.identity, {})
+        self.assertEqual(path.read_bytes(), b"previous")
+        self.assertEqual(list(self.output.iterdir()), [path])
+
     def test_one_load_one_multidim_call_per_input_and_cache_reuse(self):
         report = self.compare()
         self.assertEqual(self.loads, 1)
