@@ -21,6 +21,7 @@ struct engine {
     int width = 0;
     int vocabulary = 0;
     int context = 0;
+    int n_batch = 0;
     ~engine() {
         if (ctx) llama_free(ctx);
         if (model) llama_model_free(model);
@@ -49,6 +50,7 @@ void * wepm_load(const char * path, int context, int threads) {
         auto cp = llama_context_default_params();
         cp.n_ctx = context;
         cp.n_batch = std::min(context, 256);
+        value->n_batch = cp.n_batch;
         cp.n_ubatch = cp.n_batch;
         cp.n_seq_max = 1;
         cp.n_threads = cp.n_threads_batch = threads;
@@ -76,13 +78,17 @@ int wepm_eval(void * handle, const float * embeddings, const int32_t * positions
         auto * value = static_cast<engine *>(handle);
         if (!value || !embeddings || !positions || !output || count < 1)
             throw std::runtime_error("invalid GGUF evaluation input");
-        if (positions[count-1] >= value->context)
+        if (count > value->context)
             throw std::runtime_error("GGUF context budget exceeded");
+        for (int i = 0; i < count; ++i) {
+            if (positions[i] < 0 || positions[i] >= value->context)
+                throw std::runtime_error("GGUF position outside context budget");
+        }
         if (reset) llama_memory_clear(llama_get_memory(value->ctx), true);
         llama_set_causal_attn(value->ctx, true);
         llama_set_embeddings(value->ctx, read_hidden != 0);
-        for (int offset = 0; offset < count; offset += 256) {
-            const int size = std::min(256, count-offset);
+        for (int offset = 0; offset < count; offset += value->n_batch) {
+            const int size = std::min(value->n_batch, count-offset);
             std::vector<llama_pos> pos(4*size);
             std::vector<int32_t> seq_counts(size, 1);
             std::vector<llama_seq_id> seq_values(size, 0);
@@ -96,7 +102,7 @@ int wepm_eval(void * handle, const float * embeddings, const int32_t * positions
             }
             llama_batch batch = {};
             batch.n_tokens = size;
-            batch.embd = const_cast<float *>(embeddings + offset*value->width);
+            batch.embd = const_cast<float *>(embeddings + static_cast<size_t>(offset) * static_cast<size_t>(value->width));
             batch.pos = pos.data();
             batch.n_seq_id = seq_counts.data();
             batch.seq_id = seqs.data();
