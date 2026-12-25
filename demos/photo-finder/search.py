@@ -49,14 +49,14 @@ def _parse_index_token(token: str) -> int | None:
     return _CN_NUM.get(token)
 
 
-def _referenced_in_message(message: str, count: int) -> list[int]:
+def _referenced_in_message(message: str) -> list[int]:
     """解析用户消息中「第N张」引用的编号（1-based，基于上轮结果）。"""
     import re
 
     nums = []
     for m in re.finditer(r"第([0-9一二三四五六七八九十两]+)张", message):
         n = _parse_index_token(m.group(1))
-        if n and 1 <= n <= count:
+        if n is not None:
             nums.append(n)
     return sorted(set(nums))
 
@@ -366,15 +366,24 @@ def ask_about_results(
     用户消息点名「第N张」时只把对应图片给模型；回复中引用了哪些
     「图片N」，就只附带哪些图片，与回答内容保持一致。
     """
-    engine = get_engine()
-    engine.load()
-
-    picked = [r for r in results if _Path(r.get("path", "")).is_file()][:8]
-    if not picked:
+    # 先按上轮结果编号，再检查文件是否存在。跳过失效路径时不能改变其他图片的编号。
+    user_refs = _referenced_in_message(message)
+    if len(user_refs) > 8:
+        raise RuntimeError("一次最多可追问 8 张图片")
+    vqa = []
+    for n in user_refs or range(1, len(results) + 1):
+        if not 1 <= n <= len(results) or not _Path(results[n - 1].get("path") or "").is_file():
+            if user_refs:
+                raise RuntimeError(f"上轮结果中找不到第 {n} 张图片，请检查编号或重新检索")
+            continue
+        vqa.append((n, results[n - 1]))
+        if len(vqa) == 8:
+            break
+    if not vqa:
         raise RuntimeError("上一轮检索结果的图片文件已不存在，无法追问")
 
-    user_refs = _referenced_in_message(message, len(picked))
-    vqa = [(n, picked[n - 1]) for n in (user_refs or range(1, len(picked) + 1))]
+    engine = get_engine()
+    engine.load()
 
     lines = []
     lines.append(f"下面 {len(vqa)} 张图片来自上一次检索结果，编号如下：")
@@ -401,7 +410,7 @@ def ask_about_results(
     refs = _referenced_in_reply(reply, valid)
     images = []
     for n in (refs or [n for n, _ in vqa]):
-        item = dict(picked[n - 1])
+        item = dict(results[n - 1])
         item["label"] = f"图片 {n}"
         images.append(item)
     return {"mode": "ask", "reply": reply, "images": images}
