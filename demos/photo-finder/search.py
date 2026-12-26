@@ -248,24 +248,16 @@ def parse_requested_top_k(message: str) -> int | None:
     """
     import re
 
-    def to_int(token: str) -> int | None:
-        if token.isdigit():
-            return int(token)
-        if token in _CN_NUM:
-            return _CN_NUM[token]
-        return None
-
-    n = None
     m = re.search(r"top\s*([0-9一二三四五六七八九十两]+)", message, re.IGNORECASE)
     if not m:
         m = re.search(r"前\s*([0-9一二三四五六七八九十两]+)", message)
-    if not m:
-        m = re.search(r"([0-9一二三四五六七八九十两]+)\s*[张个条幅]", message)
     if m:
-        n = to_int(m.group(1))
+        return _parse_index_token(m.group(1))
 
-    if n is None:
+    m = re.search(r"([0-9一二三四五六七八九十两]+)\s*[张个条幅]", message)
+    if not m:
         return None
+    n = _parse_index_token(m.group(1))
     # 「找一张海边的照片」是检索习惯表达，不视为只要 1 张
     if n == 1 and not re.search(r"只|仅", message):
         return None
