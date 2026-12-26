@@ -401,36 +401,23 @@ def discover_pages(docs_path: Path, pdf_cache_root: Path | None = None) -> tuple
         if pages:
             return deck_title, pages
 
-    collected: list[tuple[str, Path, str]] = []
+    pages = []
     for entry in sorted(docs_path.iterdir()):
         if not entry.is_file():
             continue
         suf = entry.suffix.lower()
-        if suf in IMAGE_EXTENSIONS:
-            collected.append((_humanize_stem(entry.stem), entry.resolve(), ""))
-        elif suf == PDF_EXTENSION or suf in OFFICE_EXTENSIONS:
-            doc_dir = (pdf_cache_root or Path(tempfile.gettempdir()) / "wepm_airgap_docs") / _sha256_file(entry)[:12]
-            existing = sorted(doc_dir.rglob("page-*.png"))
-            imgs = existing if existing else rasterize_document(entry, doc_dir)
-            ntexts = extract_native_page_texts(entry, len(imgs))
-            for p_idx, img in enumerate(imgs, start=1):
-                collected.append((f"{entry.stem} — Page {p_idx}", img.resolve(), ntexts[p_idx - 1] if p_idx - 1 < len(ntexts) else ""))
+        if suf not in IMAGE_EXTENSIONS and suf != PDF_EXTENSION and suf not in OFFICE_EXTENSIONS:
+            continue
+        # Reuse single-document metadata. Only the deck-wide page number changes.
+        _, document_pages = discover_pages(entry, pdf_cache_root)
+        for page in document_pages:
+            page.page = len(pages) + 1
+            page.path = str(Path(page.path).resolve())
+            pages.append(page)
 
-    if not collected:
+    if not pages:
         raise ValueError(f"No supported slide/document images found in {docs_path}")
 
-    pages = [
-        PageRecord(
-            page=i,
-            file=path.name,
-            path=str(path),
-            title=title,
-            title_zh=title,
-            sha256=_sha256_file(path),
-            lexical_text=ltxt,
-        )
-        for i, (title, path, ltxt) in enumerate(collected, start=1)
-    ]
     return docs_path.name, pages
 
 

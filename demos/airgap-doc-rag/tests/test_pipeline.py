@@ -13,6 +13,7 @@ import unittest
 import urllib.request
 from dataclasses import asdict
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 from PIL import Image
@@ -47,6 +48,26 @@ class AirGapDocRAGTests(unittest.TestCase):
         self.assertEqual(sum(1 for p in pages if p.deck == "benchmark_en"), 6)
         self.assertEqual(sum(1 for p in pages if p.deck == "product_cn"), 5)
         self.assertTrue(all(p.tags_zh for p in pages))
+
+    def test_directory_preserves_each_documents_page_numbers(self) -> None:
+        docs = Path(self.tmp.name) / "docs"
+        docs.mkdir()
+        (docs / "a.png").write_bytes(b"image")
+        (docs / "b.pdf").write_bytes(b"pdf")
+        rendered = [Path(self.tmp.name) / f"page-{i}.png" for i in (1, 2)]
+        for path in rendered:
+            path.write_bytes(path.name.encode())
+
+        with patch("engine.rasterize_document", return_value=rendered), patch(
+            "engine.extract_native_page_texts", return_value=["first", "second"]
+        ):
+            _, pages = discover_pages(docs, self.cache_dir)
+
+        self.assertEqual(
+            [(p.page, p.doc_name, p.doc_page, p.doc_total_pages) for p in pages],
+            [(1, "a.png", 1, 1), (2, "b.pdf", 1, 2), (3, "b.pdf", 2, 2)],
+        )
+        self.assertEqual(pages[2].lexical_text, "second")
 
     def test_incremental_multi_view_index_cache(self) -> None:
         backend = MockWePMBackend(embedding_dim=128)
