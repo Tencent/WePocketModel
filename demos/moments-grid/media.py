@@ -7,6 +7,7 @@ import io
 import math
 import re
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Sequence
 
 import numpy as np
@@ -66,9 +67,11 @@ def extract_taken_at(image: Image.Image) -> str | None:
             text = text.strip().rstrip("\x00")
             match = _EXIF_DATE_RE.match(text)
             if match:
-                y, mo, d, h, mi, s = match.groups()
-                if y != "0000":
-                    return f"{y}-{mo}-{d}T{h}:{mi}:{s}"
+                try:
+                    return datetime(*map(int, match.groups())).isoformat()
+                except ValueError:
+                    # An invalid date should not hide another usable EXIF tag.
+                    continue
     return None
 
 

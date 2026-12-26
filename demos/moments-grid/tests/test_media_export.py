@@ -48,6 +48,18 @@ class TestMediaAndExport(unittest.TestCase):
             out_exif = out_im.getexif()
             self.assertNotIn(274, out_exif)
 
+    def test_invalid_exif_dates_do_not_hide_a_valid_fallback(self) -> None:
+        for fallback, expected in ((None, None), ("2024:02:29 16:42:05", "2024-02-29T16:42:05")):
+            with self.subTest(fallback=fallback):
+                exif = Image.Exif()
+                exif[36867] = "2023:02:29 12:00:00"
+                exif[36868] = "2024:03:01 25:00:00"
+                if fallback:
+                    exif[306] = fallback
+                buf = io.BytesIO()
+                Image.new("RGB", (32, 32)).save(buf, format="JPEG", exif=exif)
+                self.assertEqual(normalize_image(buf.getvalue()).taken_at, expected)
+
     def test_sharpness_distinguishes_sharp_and_blurred(self) -> None:
         sharp_img = _make_textured_image(400, 300)
         blur_img = sharp_img.filter(ImageFilter.GaussianBlur(radius=8.0))
