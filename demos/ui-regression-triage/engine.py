@@ -321,7 +321,8 @@ class RegressionEngine:
             values = [float(value) for value in vector[:dimension]]
             if not all(math.isfinite(value) for value in values):
                 return None
-            return values
+            # Mean-centered embeddings of constant mock thumbnails have no direction.
+            return values if any(values) else []
         except (KeyError, TypeError, ValueError):
             return None
 
@@ -349,8 +350,8 @@ class RegressionEngine:
         candidates: list[tuple[float, float, float, Path, Path]] = []
         for left in baseline:
             for right in candidate:
-                if not vectors_a[left] and not vectors_b[right]:
-                    # Only the visual fallback can have two constant thumbnails.
+                if not (vectors_a[left] or vectors_b[right] or vectors_a_1024[left] or vectors_b_1024[right]):
+                    # With no directional information at either resolution, require exact pixels.
                     similarity_256 = similarity_1024 = float(base_images[left] == cand_images[right])
                 else:
                     similarity_256 = (_cosine(vectors_a[left], vectors_b[right]) + 1.0) / 2.0

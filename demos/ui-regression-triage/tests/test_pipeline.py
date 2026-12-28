@@ -59,7 +59,7 @@ class PipelineTests(unittest.TestCase):
         with self.assertRaises((InputError, ImagePreflightError)):
             _files(bad)
 
-    def test_visual_fallback_pairs_flat_screens_only_when_pixels_match(self):
+    def test_flat_screens_pair_only_when_pixels_match(self):
         baseline, candidate = self.root / "baseline", self.root / "candidate"
         baseline.mkdir()
         candidate.mkdir()
@@ -67,12 +67,17 @@ class PipelineTests(unittest.TestCase):
         Image.new("RGB", (96, 72), "black").save(candidate / "blank.png")
         Image.new("RGB", (96, 72), "white").save(candidate / "renamed.png")
 
-        result = RegressionEngine().run(baseline, candidate, generate=False)
-        self.assertEqual(result["summary"]["total"], 1)
-        self.assertEqual(result["unmatched_baseline"], [])
-        self.assertEqual([item["name"] for item in result["unmatched_candidate"]], ["blank.png"])
-        self.assertEqual(result["pairs"][0]["match"]["method"], "visual_fallback")
-        self.assertEqual(result["pairs"][0]["pixel_diff"], 0.0)
+        for backend, method in [(None, "visual_fallback"), (MockBackend(noul=.05), "mrl_cosine_256_1024")]:
+            with self.subTest(method=method):
+                engine = RegressionEngine(backend=backend)
+                self.addCleanup(engine.close)
+                result = engine.run(baseline, candidate, generate=False)
+                self.assertEqual(result["summary"]["total"], 1)
+                self.assertEqual(result["unmatched_baseline"], [])
+                self.assertEqual([item["name"] for item in result["unmatched_candidate"]], ["blank.png"])
+                self.assertEqual(result["pairs"][0]["match"]["method"], method)
+                self.assertEqual(result["pairs"][0]["match"]["candidate_name"], "renamed.png")
+                self.assertEqual(result["pairs"][0]["pixel_diff"], 0.0)
 
     def test_shuffled_mrl_matching_and_unmatched_pages(self):
         baseline, candidate = self.root / "baseline", self.root / "candidate"
