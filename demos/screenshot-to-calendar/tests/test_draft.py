@@ -43,6 +43,18 @@ class DraftTests(unittest.TestCase):
                     self.assertEqual(d["start"], "2026-11-11T14:00:00")
                     self.assertEqual(d["end"], expected_end)
 
+    def test_yearless_iso_end_uses_only_the_explicit_start_year(self):
+        draft = parse_extraction("开始时间：2028-02-28T20:00\n结束时间：02-29T02:30")
+        self.assertEqual(draft["end"], "2028-02-29T02:30:00")
+        self.assertEqual(draft["source"]["end"], "02-29T02:30")
+        for text in [
+            "开始时间：2027-02-28T20:00\n结束时间：02-29T02:30",
+            "开始时间：2028-12-31T20:00\n结束时间：01-01T02:30",
+            "结束时间：02-29T02:30",
+        ]:
+            with self.subTest(text=text):
+                self.assertEqual(parse_extraction(text)["end"], "")
+
     def test_separate_abbreviated_end_uses_explicit_start_year(self):
         d = parse_extraction("开始时间：2026年11月11日14:00\n结束时间：11月11日17:30")
         self.assertEqual(d["end"], "2026-11-11T17:30:00")

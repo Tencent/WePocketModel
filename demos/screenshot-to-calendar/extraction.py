@@ -114,7 +114,7 @@ def _complete_end(value, anchor):
     anchor_day = anchor.date() if isinstance(anchor, datetime) else anchor
     if re.match(r"\d{1,2}月\d{1,2}日", value):
         candidate = _point(f"{anchor.year}年{value}")
-    elif re.match(r"\d{1,2}[-/]\d{1,2}(?:\s|$)", value):
+    elif re.match(r"\d{1,2}[-/]\d{1,2}(?:\s|T|$)", value):
         separator = "/" if "/" in value else "-"
         candidate = _point(f"{anchor.year}{separator}{value}")
     else:
