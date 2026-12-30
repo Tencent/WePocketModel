@@ -2,79 +2,106 @@
 
 <p align="center"><sub>English · <a href="README_zh.md">简体中文</a></sub></p>
 
-A zero-cloud, single-model local visual UI regression workbench powered by **one resident WePocketModel (WePM)** instance — unifying `E-slot` MRL screenshot matching, multi-region Diff-ROI localization, zero-decode `J-slot` (`noul` / `choice` / `score`) defect triage, and on-demand visually-grounded `Generate` bug reports.
+Compare two folders of UI screenshots, even when filenames and ordering change between releases. The workbench pairs pages and highlights changed regions. With a local WePocketModel checkpoint it also classifies possible regressions and drafts issue reports.
+
+[Quick start](#quick-start) · [Matching algorithm](docs/matching/README.md) · [Results](#results) · [Tests](#offline-verification)
 
 <div align="center">
   <img src="docs/workbench-multi-roi-flagged.jpg" alt="Multi-region UI regression caught with two separate Diff-ROI boxes and actual WePM input crops" width="780">
-  <p><sub>Multi-region triage (English UI): spatially separated top-header copy leak (<code>{{ORG_TITLE_ERR}}</code>, ROI #2: <code>wrong_state_or_copy</code>) and bottom-footer CTA clipping (<code>Confirm Order</code>, ROI #1: <code>layout_overlap_or_clipping · P0</code>) detected independently on Apple Silicon MLX, with actual Diff-ROI bounding boxes and model input crops displayed side by side.</sub></p>
-  <img src="docs/workbench-regression-flagged.jpg" alt="Flagged UI regression on Workspace revenue report with Diff-ROI box and actual WePM input crop" width="780">
-  <p><sub>Single-region defect (English UI): missing revenue bar chart caught at <code>NOUL 0.962</code>, <code>missing_or_broken_component 99.3%</code>, <code>P1 · BLOCK</code>, showing the exact <code>662 × 352 px</code> crop pair fed to WePM.</sub></p>
-  <img src="docs/workbench-early-exit-pass.jpg" alt="Zero-decode early exit on Personal daily home feed benign dynamic update" width="780">
-  <p><sub>Zero-decode early exit (English UI): routine clock (<code>09:41 → 14:28</code>), date, and unread-badge updates pass cleanly at <code>NOUL 0.083 &lt; 0.15</code> — skipping <code>choice</code>, <code>score</code>, and <code>generate</code> (<code>0.000 s</code> decoding).</sub></p>
-  <img src="docs/workbench-pricing-zh.jpg" alt="Chinese UI showing leaked template variable {{PLAN_PRICE_ERR}} with ROI box and actual model input crops" width="780">
-  <p><sub>Copy/state defect (Chinese UI): leaked template token <code>{{PLAN_PRICE_ERR}}</code> and USD/EUR mismatch flagged at <code>NOUL 0.520</code>, <code>wrong_state_or_copy 96.5%</code>, <code>P1 · BLOCK</code>, with zoomed BEFORE/AFTER model input crops below.</sub></p>
+  <p><sub>Two regressions on one page. The header exposes <code>{{ORG_TITLE_ERR}}</code> and the <code>Confirm Order</code> button is clipped. Each crop pair goes to the model separately.</sub></p>
 </div>
 
-## Why WePocketModel Shines Here
+<details>
+<summary>Three more examples, including a routine update</summary>
 
-Pre-release UI screenshots often contain unreleased product designs that teams cannot send to cloud VLMs, while pixel-diff tools trigger noisy false positives on dynamic clocks, dates, and notification badges. Replacing a stack of separate image-matching, classifier, and VLM models with **one resident 2B WePM checkpoint** keeps the entire QA loop local and compact:
+<div align="center">
+  <img src="docs/workbench-regression-flagged.jpg" alt="Flagged UI regression on Workspace revenue report with Diff-ROI box and actual WePM input crop" width="780">
+  <p><sub>The revenue chart disappears. The crops show the same part of both screenshots.</sub></p>
+  <img src="docs/workbench-early-exit-pass.jpg" alt="Zero-decode early exit on Personal daily home feed benign dynamic update" width="780">
+  <p><sub>A clock, date and badge update passes the gate, skipping classification, severity scoring and generation.</sub></p>
+  <img src="docs/workbench-pricing-zh.jpg" alt="Chinese UI showing leaked template variable {{PLAN_PRICE_ERR}} with ROI box and actual model input crops" width="780">
+  <p><sub>The pricing page exposes <code>{{PLAN_PRICE_ERR}}</code> and mixes currency symbols.</sub></p>
+</div>
 
-1. **Stage 1 · `E-slot` MRL Shuffled Matching (`256d` + `1024d`) + Multi-Region Diff-ROI Localization**: Pairs `baseline/` and `candidate/` screens even when filenames are completely shuffled (`screen_p2.png ↔ screen_v8.png`), flags unmatched/added screens, and clusters pixel-difference regions into up to 2 spatially separated Diff-ROI crops (`[before_roi, after_roi]`) — visualized directly on the screenshots and displayed as the exact crop pairs fed to WePM (`--single-roi` is also available for ablation).
-2. **Stage 2 · Zero-Decode `J-slot` Direct Decision Triage (`noul` → `choice` → `score`)**:
-   - **`noul` regression gate (`0` decoded tokens)**: Evaluates each Diff-ROI independently (`pair.noul = max(roi.noul)`). Pairs where every ROI stays below `--gate-threshold` (default `0.15`) exit immediately with `early_exit=True` and `generate_s = 0.0`, skipping `choice`, `score`, and slow autoregressive decoding.
-   - **`choice` & `score` (only on flagged ROIs)**: Single-forward calibrated probabilities across 5 defect categories (`layout_overlap_or_clipping`, `missing_or_broken_component`, `contrast_or_readability`, `wrong_state_or_copy`, `benign_dynamic_change`) and ordinal release severity (`P3` → `P0`).
-3. **Stage 3 · On-Demand Visually-Grounded `Generate`**: Feeds all flagged ROI `BEFORE`/`AFTER` crop pairs (up to 4 images, within WePM's 8-image limit) plus triage context to synthesize defect descriptions, likely CSS/layout causes, and fix steps — exportable as Markdown, GitHub issue drafts, or a self-contained offline HTML report with embedded screenshots and model input crops.
+</details>
 
-## Quick Start
+## Quick start
 
-### Dependencies
+### Preview without weights
 
-The demo's own `requirements.txt` needs only Pillow (plus Python's standard library for the loopback HTTP/SSE workbench — no Node, React, or database dependencies). Install your preferred WePM runtime in your Python environment:
-
-- **Apple Silicon MLX**: install the official requirements from [`tencent/WePocketModel1.0-2B-MLX`](https://huggingface.co/tencent/WePocketModel1.0-2B-MLX) (`mlx==0.32.4`, `mlx-vlm==0.8.1`, `transformers==5.24.1`, `Pillow==12.3.0`, etc.) and download the snapshot locally.
-- **Transformers (CUDA / CPU)** or **CPU GGUF**: follow the repository [`inference/README.md`](../../inference/README.md).
-
-### Run Commands
-
-From `demos/ui-regression-triage/`:
+Start at the repository root. The preview needs Python and Pillow.
 
 ```bash
-# 1. Preflight-validate all 7 screenshot pairs without loading model weights
+cd demos/ui-regression-triage
+python3 -m pip install -r requirements.txt
 ./run.sh --check-inputs
-
-# 2. Run real Apple Silicon MLX benchmark (default multi-ROI) and open the workbench
-./run.sh \
-  --model /path/to/WePocketModel1.0-2B-MLX \
-  --backend mlx \
-  --gate-threshold 0.15 \
-  --output output \
-  --serve
-
-# Optional: force single-ROI mode for ablation or use 4-bit MLX for lower memory
-./run.sh \
-  --model /path/to/WePocketModel1.0-2B-MLX \
-  --backend mlx \
-  --mlx-quantize-bits 4 \
-  --single-roi \
-  --gate-threshold 0.15 \
-  --output output \
-  --serve
-
-# Offline visual-fallback preview (no weights required)
-./run.sh --output output --no-generate --serve
+./run.sh --no-generate --output output/preview
 ```
 
-The demo never downloads weights automatically, never contacts remote APIs, binds strictly to `127.0.0.1`, and writes outputs (`output/result.json`, `output/report.md`, `output/issue.md`, `output/report.html`, `output/roi_crops/`) to gitignored paths.
+Open `output/preview/report.html`. Preflight should find seven images per folder. The grayscale preview pairs six, leaving baseline `screen_k7.png` and candidate `screen_c3.png` unmatched. Check whether those two show the same page before treating them as a removal and an addition.
 
-## Real-Device Apple Silicon MLX Evaluation
+### Run full triage with the 2B model
+
+Continue in the demo directory using a Python 3.12 environment on Apple Silicon. Point `MODEL` at your local [2B MLX snapshot](https://huggingface.co/tencent/WePocketModel1.0-2B-MLX). The optional download uses the Hugging Face CLI.
+
+```bash
+MODEL=.cache/models/WePocketModel1.0-2B-MLX
+# Skip the next two commands if you already have the snapshot
+python3 -m pip install huggingface_hub==2.4.0
+hf download tencent/WePocketModel1.0-2B-MLX \
+  --revision e414eab36749b8a8592e6a5122d0f26a4585af9f --local-dir "$MODEL"
+python3 -m pip install -r "$MODEL/requirements.txt"
+./run.sh --model "$MODEL" --backend mlx --output output/full-mlx --serve
+```
+
+Open the printed address, normally `http://127.0.0.1:8765/`. Omit `--serve` to exit after writing the reports. Add `--no-generate` to keep model pairing and judgements while skipping text generation. Use `--single-roi` to inspect one region per page. See [inference setup](../../inference/README.md) for Transformers and GGUF.
+
+### Compare your own screenshots
+
+Create the two input folders below in the demo directory and put your screenshots in them before running this command.
+
+```bash
+./run.sh --baseline output/inputs/baseline --candidate output/inputs/candidate \
+  --model "$MODEL" --backend mlx --no-generate --output output/custom
+```
+
+The demo reads the top level of each directory. Supply 1–80 PNG, JPEG, WebP, GIF or BMP images per side, at least 3 × 3 pixels and at most 12 MiB and 20 million pixels each. The CLI accepts inputs outside the demo. HTML omits full images from external paths but retains the crops.
+
+| What to check | Where to look |
+| --- | --- |
+| Did the right pages match? | `pairs[].match`, `unmatched_baseline` and `unmatched_candidate` in `result.json` |
+| What changed on each page? | Highlighted regions in `report.html` and before/after images under `roi_crops/` |
+| What needs follow-up? | `report.md` and the local `issue.md` draft. Nothing is posted automatically. |
+
+Review screenshots, crops and reports before sharing. JSON may include local paths.
+
+## Results
+
+**Pairing and defect detection are separate checks.** On the [seven bundled cases](sample_screens/manifest.json), the 2B model found all seven pairs. It flagged five, passed one routine update and missed one low-contrast regression.
+
+| Mode | Pairs found | Pairs flagged | Reports generated by the model | Engine time (one run) |
+| --- | ---: | ---: | ---: | ---: |
+| Preview without weights | 6/7 | 1 | 0 | — |
+| 2B MLX, `--no-generate` | 7/7 | 5 | 0 | 10.97 s |
+| 2B MLX, full run | 7/7 | 5 | 5 | 39.79 s |
+
+The full run loads the model once. The `E-slot` embeds 14 images for one-to-one matching. The engine selects up to two regions of interest (ROIs) per pair. The `J-slot` runs `noul` on ten regions. Six reach `--gate-threshold 0.15` and each gets a `choice` and a `score` call, for 22 judgements in total. Generation runs once per flagged pair.
+
+- **Detection and classification.** The binary gate was correct on 6/7 pairs. All five flagged pairs had the right category (6/6 flagged regions). Counting passes as well, detection and classification were correct on 6/7 pairs, excluding severity.
+- **Misses and severity.** The peak score for `dark_mode_low_contrast` was 0.128, below 0.15. Checkout clipping and profile header overlap both scored P2, against expected P0 and P1 respectively. A generated summary can omit a second defect. Check each region.
+- **Matching limits.** The `0.70` similarity floor is independent of the defect gate. Duplicates, redesigns and batch-wide content swaps can still cause wrong or missed pairs. See the [worked example, complexity and verification guide](docs/matching/README.md).
+
+Single runs on Apple M6 (32 GiB unified memory), macOS arm64, Python 3.12, 2B MLX BF16, using the revision above and default multi-region mode. These results describe the synthetic fixtures only. This run did not benchmark other backends, `--mlx-quantize-bits 4` or 4B.
+
+<details>
+<summary>Historical results on a 16 GB machine, including single vs multi-region runs</summary>
 
 Tested end-to-end on **macOS arm64 · Apple M6 (16 GB unified memory)** with **Python 3.12**, **`tencent/WePocketModel1.0-2B-MLX`** (BF16, immutable revision `e414eab36749b8a8592e6a5122d0f26a4585af9f`), `mlx==0.32.4`, `mlx-vlm==0.8.1`, `transformers==5.24.1`, `Pillow==12.3.0`, and `--gate-threshold 0.15`.
 
-Following maintainer review feedback on Issue #28, **Choice classification accuracy (gated cases only, excluding early exits)** and **Overall triage accuracy (all cases, including early exits)** are reported separately:
 
 | Evaluation Suite & Mode | Shuffled `E-slot` Pairing | Binary Gate (`noul >= 0.15`) | Choice Accuracy *(gated cases only)* | Overall Triage Accuracy *(all cases)* | Total Wall Time |
 | --- | :---: | :---: | :---: | :---: | :---: |
-| **Current 7-case suite · Multi-ROI (`max_regions=2`)** | **7 / 7 (100%)** | 6 / 7 (85.7%) | **5 / 5 (100.0%)** *(6 / 6 gated ROIs)* | **6 / 7 (85.7%)** | **`41.60 s`** *(load `1.11 s`)* |
+| **7-case suite · Multi-ROI (`max_regions=2`)** | **7 / 7 (100%)** | 6 / 7 (85.7%) | **5 / 5 (100.0%)** *(6 / 6 gated ROIs)* | **6 / 7 (85.7%)** | **`41.60 s`** *(load `1.11 s`)* |
 | Original 6-case baseline · Single-ROI (`max_regions=1`) | 6 / 6 (100%) | 6 / 6 (100%) | **4 / 5 (80.0%)** | **5 / 6 (83.3%)** | `48.51 s` *(load `1.23 s`)* |
 
 In the 7-case multi-ROI run (`40` resident reuses on one loaded model), Stage 1 took `6.29 s` (`14` embeds, ~`0.45 s`/image), Stage 2 took `3.82 s` (`22` zero-decode `J-slot` calls, ~`0.17 s`/call), and Stage 3 took `29.91 s` (`5` visually-grounded generations; benign screen skipped at `0.000 s`).
@@ -100,13 +127,11 @@ In the 7-case multi-ROI run (`40` resident reuses on one loaded model), Stage 1 
 | `dark_mode_low_contrast` (`screen_q8 → screen_a2`) | `0.9989` ✅ | 2 | `0.128` | Yes *(miss)* | *skipped at `0.15`* (caught at `0.169` in single-ROI) | `P3 · PASS` (exp `P1`) | `0.00 s` |
 | `home_feed_dynamic_time_pass` (`screen_d9 → screen_j5`) | `0.9997` ✅ | 2 | `0.083` | **Yes** ✅ | *skipped by gate* ✅ | `P3 · PASS` ✅ | **`0.00 s`** ✅ |
 
-## Known Limitations
-
-- **Multi-ROI trade-off on diffuse low-contrast regressions (`dark_mode_low_contrast`)**: When subtle secondary-text dimming spans multiple cards on a dark page, splitting into 2 smaller ROIs reduces the peak `noul` score from `0.169` (Single-ROI) to `0.128`, causing it to miss the `0.15` gate (lowering `--gate-threshold` to `0.12` catches it while still early-exiting `home_feed_dynamic_time_pass` at `0.083`).
-- **Multi-ROI generation attention & conservative severity**: In `multi_region_header_and_cta`, `J-slot` accurately flagged and classified both ROIs (`layout_overlap_or_clipping` + `wrong_state_or_copy`), while 2B `generate` focused primarily on the higher-severity bottom CTA clip within its 220-token budget; `score` also remained conservative (`P2`) on `checkout_cta_clipped` and `profile_header_overlap`.
-- **Unbenchmarked backends**: `--backend transformers` (`UniModelTransformers`), `--backend gguf` (`UniModelGGUF`), `--mlx-quantize-bits 4`, and WePM-4B are wired against official runtime contracts and covered by offline tests, but only `WePocketModel1.0-2B-MLX` (BF16) has been hardware-benchmarked so far.
+</details>
 
 ## Offline Verification
+
+Run from the repository root. The demo tests need only Pillow. The runtime contract tests require the [inference dependencies](../../inference/requirements.txt), including PyTorch.
 
 ```bash
 python3 -m unittest discover -s demos/ui-regression-triage/tests -p 'test_*.py' -v
@@ -116,4 +141,4 @@ bash -n demos/ui-regression-triage/run.sh
 
 ## License and Provenance
 
-Demo code is licensed under [Apache-2.0](../../LICENSE). All 14 sample screenshots (7 pairs) in `sample_screens/` are original Pillow-rendered UI fixtures marked `CC0-1.0` in [`sample_screens/manifest.json`](sample_screens/manifest.json); system fonts are rendered into bitmaps and not redistributed. WePocketModel weights and runtimes remain subject to their upstream licenses.
+Demo code is licensed under [Apache-2.0](../../LICENSE). All 14 sample screenshots (7 pairs) in `sample_screens/` are original Pillow-rendered UI fixtures marked `CC0-1.0` in [`sample_screens/manifest.json`](sample_screens/manifest.json). System fonts are rendered into bitmaps. Font files are excluded. WePocketModel weights and runtimes remain subject to their upstream licenses.
