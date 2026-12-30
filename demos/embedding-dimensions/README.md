@@ -100,6 +100,8 @@ python run.py --model "$MODEL_DIR" --model-id "$MODEL_ID" \
   --revision "$REVISION" --dims 128 1024 2048 --k 1 3 5
 ```
 
+A lower dimension can lose a relevant image for one query and gain one for another with no change in mean recall. For a query with several positives, even the same per-query recall can hide a substitution. The Markdown report lists the labeled image IDs lost and gained at each cutoff compared with full width. In JSON, each dimension's `top_k_changes` list contains `query`, `k`, `lost` and `gained` for each such change. Reordering the same hits within the cutoff produces no entry. The comparison uses the existing rankings, including on cache reuse.
+
 The defaults are `--k 1 3`. For inference/cache evaluation, K must be between one and the number of images; use `--k 1` for a single-image evaluation. `--reuse-cache` reuses vectors only when the exact checkpoint contents and revision, inference source and dependency manifest, runtime environment and package versions, demo code, dimensions, image bytes, query text and labels all match. Otherwise it fails instead of mixing embeddings. Omit `--reuse-cache` to recompute. All outputs and cache files stay under the ignored `output/` directory.
 
 ## Metric and storage definitions

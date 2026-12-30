@@ -307,6 +307,34 @@ class CacheAndFlowTests(unittest.TestCase):
         self.assertEqual(self.loads, 1)
         self.assertEqual(len(self.calls), 18)
 
+    def test_top_k_changes_with_equal_aggregate_metrics(self):
+        # The two dimensions swap a and b. The first two queries trade wins
+        # and the last swaps one relevant image for another at equal recall.
+        samples = {"images": [{"id": i} for i in "ab"],
+                   "queries": [{"id": q, "text": q, "relevant": list(q)} for q in ("a", "b", "ab")]}
+        matrices = {"images_4": np.eye(2, 4), "images_2": np.eye(2)[::-1],
+                    "queries_4": np.eye(1, 4).repeat(3, axis=0),
+                    "queries_2": np.eye(1, 2).repeat(3, axis=0)}
+        identity = {"checkpoint": self.identity["checkpoint"], "dims": [4, 2],
+                    "samples": samples, "backend": "TEST DOUBLE ONLY"}
+        demo.save_cache(self.output / "embeddings.npz", identity, matrices)
+        report = demo.run_comparison(self.factory, samples, [4, 2], identity, self.output,
+                                     ks=(1, 2), reuse=True)
+        self.assertEqual(self.loads, 0)
+        full, small = report["dimensions"]
+        self.assertEqual(small["recall"], full["recall"])
+        self.assertEqual(small["mrr"], full["mrr"])
+        self.assertEqual(full["top_k_changes"], [])
+        # At k=2 only the order changed, so all three entries are for k=1.
+        self.assertEqual(small["top_k_changes"], [
+            {"query": "a", "k": 1, "lost": ["a"], "gained": []},
+            {"query": "b", "k": 1, "lost": [], "gained": ["b"]},
+            {"query": "ab", "k": 1, "lost": ["a"], "gained": ["b"]},
+        ])
+        saved = demo.read_json(self.output / "report.json")
+        self.assertEqual(saved["dimensions"][1]["top_k_changes"], small["top_k_changes"])
+        self.assertIn("| 2 | ab | 1 | a | b |", (self.output / "report.md").read_text())
+
     def test_cache_identity_mismatches_before_loading_model(self):
         self.compare()
         for field in ("dims", "checkpoint", "samples", "backend"):
