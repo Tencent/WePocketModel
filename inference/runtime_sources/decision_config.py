@@ -11,8 +11,10 @@ def validate_task_slots(config, *, checkpoint=False):
         from .generation_slots import generation_slots_enabled
     except ImportError:
         from generation_slots import generation_slots_enabled
-    if (int(get("unimodel_slot_count", 1)) != 1
-            or int(get("unimodel_slot_readout_index", 0)) != 0
+    count = get("unimodel_slot_count", 1)
+    readout = get("unimodel_slot_readout_index", 0)
+    if (isinstance(count, bool) or not isinstance(count, int) or count != 1
+            or isinstance(readout, bool) or not isinstance(readout, int) or readout != 0
             or generation_slots_enabled({"unimodel_generation_slot_enable":
                 get("unimodel_generation_slot_enable", False)})):
         raise ValueError("task slots require slot_count=1, readout=0 and slotless generation")

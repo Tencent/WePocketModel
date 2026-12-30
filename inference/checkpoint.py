@@ -38,7 +38,8 @@ class WePMCheckpoint:
         manifest = self.path / "export_complete.json"
         self.is_release = manifest.is_file()
         if self.is_release:
-            if json.loads(manifest.read_text()).get("schema") != RELEASE_SCHEMA:
+            metadata = json.loads(manifest.read_text())
+            if not isinstance(metadata, dict) or metadata.get("schema") != RELEASE_SCHEMA:
                 raise ValueError(
                     f"a compatible task_slots_v1 WePM export is required: {manifest}"
                 )
@@ -63,12 +64,15 @@ class WePMCheckpoint:
                 raise ValueError(
                     f"expected a WePM release or training export: {self.path}"
                 )
+            if not (self.path / "config.json").is_file():
+                raise ValueError(f"training export requires config.json: {self.path}")
 
         self.config = json.loads((self.path / "config.json").read_text())
         index = self.path / INDEX_NAME
         self.indexed_auxiliary_keys = set()
         if index.is_file():
-            weight_map = json.loads(index.read_text()).get("weight_map")
+            metadata = json.loads(index.read_text())
+            weight_map = metadata.get("weight_map") if isinstance(metadata, dict) else None
             if not isinstance(weight_map, dict) or not weight_map:
                 raise ValueError(f"invalid weight index: {index}")
             self.backbone_weights = {
@@ -96,6 +100,9 @@ class WePMCheckpoint:
                 for name in self.backbone_weights.values()
             ):
                 raise ValueError(f"invalid WePM backbone shard index: {index}")
+            self.backbone_weights = {
+                key: Path(name).as_posix() for key, name in self.backbone_weights.items()
+            }
             self.backbone_shards = sorted(set(self.backbone_weights.values()))
         elif self.is_release:
             self.backbone_shards = ["model.safetensors"]

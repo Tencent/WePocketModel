@@ -28,7 +28,12 @@ def resolve_model_path(
     candidate = Path(value).expanduser()
     if candidate.is_dir():
         return validate_model_directory(candidate.resolve())
-    if candidate.exists() or isinstance(model, Path) or value.startswith(("/", ".", "~")):
+    if (
+        candidate.exists()
+        or candidate.is_symlink()
+        or isinstance(model, Path)
+        or value.startswith(("/", ".", "~"))
+    ):
         raise FileNotFoundError(f"local model directory not found: {candidate}")
     from huggingface_hub import snapshot_download
     from huggingface_hub.utils import validate_repo_id

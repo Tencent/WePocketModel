@@ -9,7 +9,8 @@ import signal
 from pathlib import Path
 
 import torch
-from common import write_json
+from checkpoint import BUNDLED_RUNTIME
+from common import load_contracts, write_json
 from model_source import DEFAULT_MODEL, resolve_model_path
 from runtime import UniModelTransformers
 
@@ -158,28 +159,45 @@ def main(*, device="cuda:0"):
         parser.error("min-free-gib must be finite and nonnegative")
     if args.embedding_dim is not None and args.embedding_dim < 1:
         parser.error("embedding-dim must be positive")
+    if args.prompt is not None:
+        if args.task == "decision":
+            parser.error("decision input is defined by --decision-json; --prompt is unsupported")
+        if not args.prompt.strip():
+            parser.error("--prompt must be nonempty")
     if is_cpu:
         if args.threads < 1:
             parser.error("threads must be positive")
         if args.context_size is not None and args.context_size < 128:
             parser.error("context-size must be at least 128")
-        torch.set_num_threads(args.threads)
-        torch.set_num_interop_threads(1)
     if (args.task == "decision") != (args.decision_json is not None):
         parser.error("--decision-json is required only with --task decision")
     if args.content_json and (args.prompt is not None or args.image):
         parser.error("--content-json cannot be combined with --prompt or --image")
     if args.task == "decision" and args.content_json:
         parser.error("decision input is defined by --decision-json")
+    args.image = [image.expanduser().resolve() for image in args.image]
+    for image in args.image:
+        if not image.is_file():
+            raise FileNotFoundError(image)
     decision_request = (
         json.loads(args.decision_json.read_text(encoding="utf-8"))
         if args.decision_json
         else None
     )
+    if args.task == "decision":
+        protocol = load_contracts(BUNDLED_RUNTIME).decision_protocol
+        protocol.request_input(decision_request)
+        wire_images = protocol.request_images(decision_request)
+        if args.image and wire_images:
+            raise ValueError("use either local --image inputs or JSON image data URLs")
+        if len(args.image) > 8 or sum(map(len, wire_images)) > 64 * 1024 * 1024:
+            raise ValueError(
+                "decision supports at most eight images and 64 MiB of image bytes"
+            )
     if args.content_json:
         content = load_content(args.content_json.resolve())
     else:
-        content = [{"type": "image", "path": image.resolve()} for image in args.image]
+        content = [{"type": "image", "path": image} for image in args.image]
         prompt = args.prompt
         if prompt is None and not content and args.task != "decision":
             prompt = "请用一句话介绍你自己。"
@@ -207,6 +225,30 @@ def main(*, device="cuda:0"):
         )
     ):
         parser.error("GGUF options require a GGUF bundle")
+    if args.task in ("embed", "both") and args.embedding_dim is not None:
+        config = json.loads((model_dir / "config.json").read_text(encoding="utf-8"))
+        allowed = config["unimodel_embedding_mrl_dims"]
+        if args.embedding_dim not in allowed:
+            parser.error(f"embedding-dim must be chosen from {allowed}")
+    if adapters and backend == "hf":
+        import sys
+
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        try:
+            from finetune.train.adapters import adapter_metadata
+        except ImportError as exc:
+            raise RuntimeError(
+                "LoRA adapters require finetune dependencies, including peft"
+            ) from exc
+        for task, path in adapters.items():
+            adapter_metadata(path, task=task)
+    if is_cpu:
+        torch.set_num_threads(args.threads)
+        try:
+            torch.set_num_interop_threads(1)
+        except RuntimeError:
+            # PyTorch permits this setting only before parallel work starts.
+            pass
 
     def timeout_handler(_signum, _frame):
         raise TimeoutError(f"inference exceeded {args.timeout} seconds")
@@ -236,9 +278,6 @@ def main(*, device="cuda:0"):
             )
             language_precision = str(model.dtype)
         if adapters:
-            import sys
-
-            sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
             from finetune.infer.runtime import AdapterRuntime
 
             adapter_runtime = AdapterRuntime(model)
