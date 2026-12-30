@@ -1,10 +1,12 @@
 """Offline checks for the assignment objective and its screenshot inputs."""
 from __future__ import annotations
 
+import io
 import itertools
 import math
 import sys
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from fractions import Fraction
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -16,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from engine import RegressionEngine
 from matching import optimal_pairs
-from wepm_backend import ImagePreflightError, MockBackend, preflight_images
+from wepm_backend import ImagePreflightError, MockBackend, ResidentWePMBackend, preflight_images
 
 
 class AssignmentTests(unittest.TestCase):
@@ -271,3 +273,77 @@ class ScreenshotMatchingTests(unittest.TestCase):
             self.assertEqual(region["drift"], drift(reference.crop(box)))
         for roi in pair["roi_boxes"]:
             self.assertEqual(roi["drift"], drift(reference.crop(roi["bbox"])))
+
+    def test_cli_preflights_each_side_once_and_rejects_invalid_input(self):
+        from app import main
+
+        path = self.after / "page.png"
+        image = Image.new("RGB", (32, 32), "white")
+        image.save(self.before / "page.png")
+        image.save(path)
+        output = self.before.parent / "report"
+        argv = ["--baseline", str(self.before), "--candidate", str(self.after), "--output", str(output)]
+        with patch("engine.preflight_images", wraps=preflight_images) as checks, redirect_stdout(io.StringIO()):
+            self.assertEqual(main(argv), 0)
+            self.assertEqual(checks.call_count, 2)
+            self.assertTrue((output / "result.json").is_file())
+        path.write_bytes(b"not an image")
+        with redirect_stderr(io.StringIO()) as errors:
+            self.assertEqual(main(argv + ["--model", "unused"]), 2)
+            self.assertEqual(main(argv + ["--check-inputs"]), 2)
+        self.assertEqual(errors.getvalue().count("input error"), 2)
+
+    def test_cli_rejects_bad_output_or_threshold_before_inference(self):
+        from app import main
+
+        for folder in (self.before, self.after):
+            Image.new("RGB", (32, 32), "white").save(folder / "page.png")
+        output = self.before.parent / "report"
+        conflict = self.before.parent / "plain-file"
+        conflict.write_text("keep")
+        argv = ["--baseline", str(self.before), "--candidate", str(self.after), "--model", "unused"]
+        backend = MockBackend()
+        with patch("wepm_backend.ResidentWePMBackend", return_value=backend), redirect_stderr(io.StringIO()) as errors:
+            self.assertEqual(main(argv + ["--output", str(conflict)]), 2)
+            self.assertEqual(main(argv + ["--output", str(output), "--markdown", str(output)]), 2)
+            self.assertEqual(main(argv + ["--output", str(output), "--markdown", str(output / "result.json")]), 2)
+            self.assertEqual(main(argv + ["--output", str(output), "--json", str(output / "roi_crops")]), 2)
+            self.assertEqual(main(argv + ["--output", str(output), "--gate-threshold", "nan"]), 2)
+        self.assertEqual(errors.getvalue().count("output error"), 4)
+        self.assertIn("gate_threshold", errors.getvalue())
+        self.assertEqual(conflict.read_text(), "keep")
+        self.assertEqual(backend.calls, [])
+
+    def test_missing_checkpoint_reports_backend_error(self):
+        from app import main
+
+        for folder in (self.before, self.after):
+            Image.new("RGB", (32, 32), "white").save(folder / "page.png")
+        output = self.before.parent / "output"
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as errors:
+            status = main(["--baseline", str(self.before), "--candidate", str(self.after),
+                           "--output", str(output), "--model", str(self.before.parent / "missing")])
+        self.assertEqual(status, 1)
+        self.assertIn("backend error", errors.getvalue())
+        self.assertFalse((output / "result.json").exists())
+
+    def test_close_releases_crops_and_runtime_when_disposal_raises(self):
+        class BrokenClose(MockBackend):
+            def close(self):
+                raise RuntimeError("runtime disposal failed")
+
+        image = Image.new("RGB", (32, 32), "white")
+        image.paste("black", (0, 0, 16, 16))
+        for folder in (self.before, self.after):
+            image.save(folder / "page.png")
+        backend = ResidentWePMBackend(self.before, backend="transformers")
+        backend._runtime = BrokenClose()
+        engine = RegressionEngine(backend)
+        self.addCleanup(engine.close)
+        pair, = engine.run(self.before, self.after, generate=False)["pairs"]
+        crop = Path(pair["roi_boxes"][0]["before_crop"])
+        self.assertTrue(crop.exists())
+        with self.assertRaisesRegex(RuntimeError, "runtime disposal failed"):
+            engine.close()
+        self.assertFalse(crop.parent.exists())
+        self.assertFalse(backend.runtime_info["loaded"])

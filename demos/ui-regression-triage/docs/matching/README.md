@@ -94,7 +94,7 @@ Preflight computes features while validating the inputs. A per-run RGB cache hol
 
 ### What happens if a screenshot changes during a run
 
-The engine checks file device, inode, size, modification and status timestamps around preflight, embedding, cropping and result publication. A detected change aborts the run, cleans up temporary crops and keeps the preceding successful comparison. Retry once the files are stable. Metadata checks can miss a transient replacement between checks.
+The engine checks file device, inode, size, modification and status timestamps around preflight, embedding, cropping and result publication. A detected change aborts the run, cleans up temporary crops and keeps the preceding successful comparison. Retry once the files are stable. Metadata checks can miss a transient replacement between checks. The workbench stops accepting jobs on shutdown and waits for active work to save its crops. Keep report paths separate and outside `roi_crops/`.
 
 ## Reproduce and review
 

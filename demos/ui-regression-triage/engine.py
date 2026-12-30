@@ -733,11 +733,15 @@ class RegressionEngine:
         return pair
 
     def close(self) -> None:
-        if self.backend is not None and hasattr(self.backend, "close"):
-            self.backend.close()
-        if self._roi_root is not None:
-            shutil.rmtree(self._roi_root, ignore_errors=True)
-            self._roi_root = None
+        try:
+            if self.backend is not None and hasattr(self.backend, "close"):
+                self.backend.close()
+        finally:
+            if self._roi_root is not None:
+                shutil.rmtree(self._roi_root, ignore_errors=True)
+                self._roi_root = None
+            self._roi_paths.clear()
+            self._paths.clear()
 
 
 # Backwards-compatible short name for the server and CLI.

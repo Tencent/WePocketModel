@@ -221,9 +221,11 @@ class ResidentWePMBackend:
             return
         self._closed = True
         def dispose() -> None:
-            if self._runtime is not None and hasattr(self._runtime, "close"):
-                self._runtime.close()
-            self._runtime = None
+            try:
+                if self._runtime is not None and hasattr(self._runtime, "close"):
+                    self._runtime.close()
+            finally:
+                self._runtime = None
         try:
             self._worker.call(dispose)
         finally:
