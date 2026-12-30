@@ -13,6 +13,7 @@ import unittest
 import urllib.request
 from dataclasses import asdict
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 from PIL import Image
@@ -21,6 +22,7 @@ DEMO_DIR = Path(__file__).resolve().parents[1]
 if str(DEMO_DIR) not in sys.path:
     sys.path.insert(0, str(DEMO_DIR))
 
+import engine
 import server as workbench_server
 from engine import AirGapDocRAG, discover_pages
 from report import render_html_report
@@ -47,6 +49,30 @@ class AirGapDocRAGTests(unittest.TestCase):
         self.assertEqual(sum(1 for p in pages if p.deck == "benchmark_en"), 6)
         self.assertEqual(sum(1 for p in pages if p.deck == "product_cn"), 5)
         self.assertTrue(all(p.tags_zh for p in pages))
+
+    def test_repeated_bm25_queries_only_tokenize_changed_pages(self) -> None:
+        rag = AirGapDocRAG(MockWePMBackend(embedding_dim=128), self.docs_dir, cache_dir=self.cache_dir)
+        page = rag.pages[0]
+        page.lexical_text = "路由 10.0.0.1"
+        before = asdict(page)
+        with patch("engine._tokenize_for_bm25", wraps=engine._tokenize_for_bm25) as tokenize:
+            full = rag._bm25_scores("路由 路由", [0, 1])
+            self.assertEqual(tokenize.call_count, 3)  # query and two pages
+            scoped = rag._bm25_scores("路由 路由", [0])
+            self.assertEqual(tokenize.call_count, 4)
+            self.assertNotEqual(scoped[0], full[0])
+            self.assertEqual(asdict(page), before)
+
+            page.tags.append("specialsku")
+            edited = rag._bm25_scores("specialsku", [0, 1])
+            self.assertGreater(edited[0], 0.0)
+            self.assertEqual(tokenize.call_count, 6)
+
+            page.lexical_text = "替换文本"
+            rag.pages.reverse()
+            moved = rag._bm25_scores("替换", [len(rag.pages) - 1])
+            self.assertGreater(moved[len(rag.pages) - 1], 0.0)
+            self.assertEqual(tokenize.call_count, 8)
 
     def test_upload_before_first_query_keeps_page_indices_aligned(self) -> None:
         rag = AirGapDocRAG(MockWePMBackend(embedding_dim=128), self.docs_dir, cache_dir=self.cache_dir)
