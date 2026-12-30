@@ -48,6 +48,20 @@ class AirGapDocRAGTests(unittest.TestCase):
         self.assertEqual(sum(1 for p in pages if p.deck == "product_cn"), 5)
         self.assertTrue(all(p.tags_zh for p in pages))
 
+    def test_upload_before_first_query_keeps_page_indices_aligned(self) -> None:
+        rag = AirGapDocRAG(MockWePMBackend(embedding_dim=128), self.docs_dir, cache_dir=self.cache_dir)
+        original_count = len(rag.pages)
+        upload = rag.add_page_image(Path(rag.pages[0].path), auto_tag=False)
+
+        trace = rag.ask("pricing", source_scope="uploaded", top_k=1)
+        self.assertEqual([candidate.page for candidate in trace.candidates], [upload.page])
+        self.assertEqual(len(rag.tile_embeddings), original_count + 1)
+        self.assertEqual(len(rag.embeddings), original_count + 1)
+
+        rag.remove_page(upload.page)
+        self.assertEqual(len(rag.tile_embeddings), original_count)
+        self.assertEqual(len(rag.embeddings), original_count)
+
     def test_incremental_multi_view_index_cache(self) -> None:
         backend = MockWePMBackend(embedding_dim=128)
         rag = AirGapDocRAG(backend, self.docs_dir, cache_dir=self.cache_dir)

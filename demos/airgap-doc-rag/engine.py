@@ -661,6 +661,9 @@ class AirGapDocRAG:
             auto_category=auto_cat,
             auto_category_conf=auto_conf,
         )
+        # Before the first query the existing pages may not have vectors yet.
+        if self.pages and self.tile_embeddings is None:
+            self.build_index()
         views, _ = self._encode_page_views(image_path)
         self.pages.append(record)
         if self.tile_embeddings is None:
