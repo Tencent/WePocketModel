@@ -261,6 +261,19 @@ def evaluate(images, queries, samples, ks):
             "mrr": sum(q["reciprocal_rank"] for q in results) / len(results), "queries": results}
 
 
+def top_k_changes(queries, baseline, ks):
+    """Compare labeled hits for the same queries in manifest order."""
+    changes = []
+    for query, reference in zip(queries, baseline, strict=True):
+        for k in ks:
+            before = {r["id"] for r in reference["ranking"][:k] if r["relevant"]}
+            after = {r["id"] for r in query["ranking"][:k] if r["relevant"]}
+            if before != after:
+                changes.append({"query": query["id"], "k": k,
+                                "lost": sorted(before - after), "gained": sorted(after - before)})
+    return changes
+
+
 def markdown_report(report):
     lines = ["# Image retrieval dimension comparison", "",
              "Source: existing WePM Transformers runtime, CPU. "
@@ -282,7 +295,19 @@ def markdown_report(report):
               "Query payload and the combined cache archive size are separately recorded in JSON. "
               "This excludes IDs, metadata, array headers, search working memory and model RAM. "
               "All dimensions coexist during comparison. No inference speed or peak-memory benefit was measured.", "",
-              "## Per-query results", ""]
+              "## Changes in labeled hits versus full width", ""]
+    changes = [(row["dim"], change) for row in report["dimensions"] for change in row["top_k_changes"]]
+    if changes:
+        lines += ["Only queries with a different set of relevant images in the top k are shown.", "",
+                  "| Dimension | Query | k | Lost relevant IDs | Gained relevant IDs |",
+                  "| --- | --- | --- | --- | --- |"]
+        for dim, change in changes:
+            lost = ", ".join(change["lost"]) or "-"
+            gained = ", ".join(change["gained"]) or "-"
+            lines.append(f"| {dim} | {change['query']} | {change['k']} | {lost} | {gained} |")
+    else:
+        lines.append("The same relevant images were retrieved at each requested cutoff across all dimensions.")
+    lines += ["", "## Per-query results", ""]
     for row in report["dimensions"]:
         lines += [f"### {row['dim']} dimensions", "",
                   "| Query | First relevant rank | Reciprocal rank | "
@@ -324,6 +349,7 @@ def run_comparison(factory, samples, dims, identity, output, ks=(1, 3), reuse=Fa
                      "storage_saving": 1 - image_array.nbytes / base_bytes})
     full = next(row for row in rows if row["dim"] == baseline)
     for row in rows:
+        row["top_k_changes"] = top_k_changes(row["queries"], full["queries"], ks)
         row["delta_from_full"] = {"recall": {str(k): row["recall"][str(k)] - full["recall"][str(k)] for k in ks},
                                   "mrr": row["mrr"] - full["mrr"]}
     report = {"schema": SCHEMA, "identity": identity, "cache_reused": reuse, "ks": list(ks),
