@@ -411,3 +411,19 @@ class LandmarkTests(unittest.TestCase):
                 result = engine.run(a, b, generate=False)
             matched = [p["match"]["candidate_name"] for p in result["pairs"]]
             self.assertEqual(matched, ["new2.png", "new1.png", "new0.png"])
+            self.assertEqual(result["summary"]["visual_pruned_edges"], 6)
+            for pair in result["pairs"]:
+                self.assertEqual(pair["match"]["method"], "mrl_cosine_256_1024")
+                self.assertEqual(pair["match"]["batch_pruned_edges"], 6)
+                self.assertEqual(pair["match"]["similarity"], 1.0)
+
+            # A fresh matrix with identical scores did not prune any candidates.
+            def copy_scores(scores, *args, **kwargs):
+                return [row.copy() for row in scores]
+
+            with patch("engine.filter_candidates", copy_scores), \
+                 patch.object(engine, "_decision", return_value={"answers": {"q": {"noul": 0.0}}}):
+                repeated = engine.run(a, b, generate=False)
+            self.assertEqual(repeated["summary"]["visual_pruned_edges"], 0)
+            for pair in repeated["pairs"]:
+                self.assertNotIn("batch_pruned_edges", pair["match"])

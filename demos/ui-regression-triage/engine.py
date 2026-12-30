@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable
 
 from landmarks import Landmarks, filter_candidates, landmarks
-from matching import optimal_pairs
+from matching import MIN_SIMILARITY, optimal_pairs
 from wepm_backend import ImagePreflightError, preflight_images
 
 try:
@@ -299,6 +299,7 @@ class RegressionEngine:
         self._roi_root: Path | None = None
         self._roi_paths: dict[str, list[tuple[Path, Path]]] = {}
         self._embed_seconds = 0.0
+        self._visual_pruned_edges = 0
 
     def _prepare_roi_pairs(self, pair_id: str, left_image: Any, right_image: Any,
                            difference: Any, max_regions: int) -> list[dict[str, Any]]:
@@ -436,8 +437,16 @@ class RegressionEngine:
         used_a, used_b = set(), set()
         before = [features[p] for p in baseline]
         after = [features[p] for p in candidate]
+        self._visual_pruned_edges = 0
         if use_landmarks:
-            scores = filter_candidates(scores, before, after, model_evidence=use_mrl)
+            filtered = filter_candidates(scores, before, after, model_evidence=use_mrl)
+            if filtered is not scores:
+                self._visual_pruned_edges = sum(
+                    a >= MIN_SIMILARITY > b
+                    for original, kept in zip(scores, filtered) if original != kept
+                    for a, b in zip(original, kept)
+                )
+            scores = filtered
 
         def prefer(i, j):
             return before[i].same_pixels(after[j])
@@ -451,6 +460,8 @@ class RegressionEngine:
                           "similarity_256": low, "similarity_1024": high,
                           "method": "mrl_cosine_256_1024" if use_mrl else "visual_fallback",
                           "embed_s": seconds.pop(left, 0.0) + seconds.pop(right, 0.0)})
+            if left in directionless and right in directionless:
+                pairs[-1]["score_source"] = "exact_rgb"
         pairs.sort(key=lambda pair: str(pair["baseline"]).casefold())
         return pairs, [path for path in baseline if path not in used_a], [path for path in candidate if path not in used_b]
 
@@ -608,6 +619,10 @@ class RegressionEngine:
             roi_boxes = self._prepare_roi_pairs(pair_id, left_image, right_image, difference, 1 if single_roi else 2)
             del difference, left_image, right_image
             pair = {"id": pair_id, "title": display_titles.get(left.name, left.stem.replace("_", " ").title()), "category": "benign_dynamic_change", "severity": "P3", "release": "PASS", "baseline": str(left), "candidate": str(right), "pixel_diff": pixel, "regions": regions, "roi_bbox": roi_boxes[0]["bbox"], "roi_boxes": roi_boxes, "match": {"method": match["method"], "similarity": match["similarity"], "similarity_256": match["similarity_256"], "similarity_1024": match["similarity_1024"], "baseline_name": left.name, "candidate_name": right.name}, "timings": {"embed_s": match["embed_s"]}, "decision_trace": {}, "choice_probs": {}, "score_probs": {}, "noul": 0.0, "early_exit": False, "report": None}
+            if "score_source" in match:
+                pair["match"]["score_source"] = match["score_source"]
+            if self._visual_pruned_edges:
+                pair["match"]["batch_pruned_edges"] = self._visual_pruned_edges
             noul_started = time.perf_counter()
             for region, images in zip(roi_boxes, self._roi_paths[pair_id]):
                 context = {**pair, "pixel_diff": region["drift"]} if len(roi_boxes) > 1 else pair
@@ -656,6 +671,7 @@ class RegressionEngine:
         runtime.setdefault("precision", "fp32")
         runtime.setdefault("real_model", False)
         result = {"schema_version": 1, "pairs": pairs, "unmatched_baseline": [{"name": path.name, "path": str(path)} for path in unmatched_a], "unmatched_candidate": [{"name": path.name, "path": str(path)} for path in unmatched_b], "gate_threshold": float(gate_threshold), "single_roi": bool(single_roi), "runtime": runtime, "summary": {"total": len(pairs), "regressions": regressions, "early_exits": sum(pair["early_exit"] for pair in pairs), "generated": sum(bool(pair.get("report")) for pair in pairs), "embed_s": total_embed_s}}
+        result["summary"]["visual_pruned_edges"] = self._visual_pruned_edges
         if progress:
             versions.check_all()
             progress("complete", {"completed": len(pairs), "total": len(pairs)})

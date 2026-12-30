@@ -10,7 +10,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from PIL import Image, ImageChops, ImageStat
+from PIL import Image, ImageChops, ImageStat, PngImagePlugin
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -20,6 +20,16 @@ from wepm_backend import ImagePreflightError, MockBackend, preflight_images
 
 
 class AssignmentTests(unittest.TestCase):
+    def test_invalid_scores_are_rejected_before_selection(self):
+        for bad in (math.nan, math.inf, -math.inf, 1e308, -.01):
+            # Row maxima, colliding maxima and the transposed path.
+            for matrix in ([[.8, bad]], [[bad, .8]], [[.9, .8], [bad, .7]], [[.9], [bad]]):
+                with self.subTest(scores=matrix), self.assertRaisesRegex(ValueError, "finite"):
+                    optimal_pairs(matrix)
+        for ragged in ([[], [.9]], [[.8], [.9, math.inf]]):
+            with self.assertRaisesRegex(ValueError, "rectangular"):
+                optimal_pairs(ragged)
+
     def test_conflicts_and_unmatched_screens(self):
         # Taking the single best edge would strand the second row.
         self.assertEqual(optimal_pairs([[.998, .854], [.852, .455]]), [(0, 1), (1, 0)])
@@ -102,6 +112,41 @@ class ScreenshotMatchingTests(unittest.TestCase):
             if backend:
                 self.assertEqual(backend.calls.count("embed"), 4)
 
+    def test_flat_screens_use_decoded_rgb_not_filename_or_png_text(self):
+        screen = Image.new("RGB", (96, 72), "white")
+        screen.save(self.before / "blank.png")
+        Image.new("RGB", screen.size, "black").save(self.after / "blank.png")
+        Image.new("RGB", (72, 96), "white").save(self.after / "rotated.png")
+        note = PngImagePlugin.PngInfo()
+        note.add_text("comment", "different capture tool")
+        for metadata in (None, note):
+            screen.save(self.after / "renamed.png", pnginfo=metadata)
+            for backend in (None, MockBackend()):
+                with self.subTest(metadata=bool(metadata), mock=bool(backend)):
+                    engine = RegressionEngine(backend)
+                    self.addCleanup(engine.close)
+                    result = engine.run(self.before, self.after, generate=False)
+                    self.assertEqual([p["match"]["candidate_name"] for p in result["pairs"]], ["renamed.png"])
+                    match = result["pairs"][0]["match"]
+                    self.assertEqual(match["method"], "mrl_cosine_256_1024" if backend else "visual_fallback")
+                    self.assertEqual(match["score_source"], "exact_rgb")
+                    self.assertEqual((match["similarity_256"], match["similarity_1024"]), (1., 1.))
+                    self.assertEqual({p["name"] for p in result["unmatched_candidate"]}, {"blank.png", "rotated.png"})
+
+    def test_only_one_zero_dimension_keeps_the_other_cosine(self):
+        class Partial(MockBackend):
+            def embed(self, content, *, dims):
+                return {"embeddings": {256: [0.] * 256, 1024: [1.] + [0.] * 1023}}
+
+        Image.new("RGB", (96, 72), "black").save(self.before / "a.png")
+        Image.new("RGB", (96, 72), "white").save(self.after / "b.png")
+        engine = RegressionEngine(Partial())
+        self.addCleanup(engine.close)
+        match = engine.run(self.before, self.after, generate=False)["pairs"][0]["match"]
+        self.assertEqual((match["similarity_256"], match["similarity_1024"]), (.5, 1.))
+        self.assertNotIn("score_source", match)
+        self.assertNotIn("batch_pruned_edges", match)
+
     def test_filename_bonus_and_raw_dimension_scores(self):
         class Backend:
             def embed(self, content, *, dims):
@@ -174,12 +219,13 @@ class ScreenshotMatchingTests(unittest.TestCase):
         before.putpixel((10, 10), (254, 255, 255))
         before.save(self.after / "different.png")
         Image.new("RGB", (128, 128), "white").save(self.after / "same.png")
-        engine = RegressionEngine()
-        self.addCleanup(engine.close)
-        with patch("engine.DECODE_CACHE_PIXELS", 0):
-            result = engine.run(self.before, self.after, generate=False)
-        self.assertEqual([p["match"]["candidate_name"] for p in result["pairs"]], ["same.png"])
-        self.assertEqual([p["name"] for p in result["unmatched_candidate"]], ["different.png"])
+        for backend in (None, MockBackend()):
+            engine = RegressionEngine(backend)
+            self.addCleanup(engine.close)
+            with patch("engine.DECODE_CACHE_PIXELS", 0):
+                result = engine.run(self.before, self.after, generate=False)
+            self.assertEqual([p["match"]["candidate_name"] for p in result["pairs"]], ["same.png"])
+            self.assertEqual([p["name"] for p in result["unmatched_candidate"]], ["different.png"])
 
     def test_embedding_time_counts_unmatched_and_shared_paths_once(self):
         class TimedBackend(MockBackend):

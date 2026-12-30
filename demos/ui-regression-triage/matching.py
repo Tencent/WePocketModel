@@ -14,12 +14,21 @@ def optimal_pairs(scores: list[list[float]], *,
     On an exact tie, maximize the number of preferred edges. The callback
     receives original (baseline, candidate) indices, even for tall matrices.
     """
-    if not scores or not scores[0]:
+    if not scores:
+        return []
+    width = len(scores[0])
+    for row in scores:
+        if len(row) != width:
+            raise ValueError("expected a rectangular score matrix")
+        # Reject NaN and infinities as well as values outside the solver's scale.
+        if not all(0.0 <= score <= 1.0 for score in row):
+            raise ValueError("matching scores must be finite and in [0, 1]")
+    if not width:
         return []
 
     # Assign the smaller side. A maximum-cardinality matching can be completed
     # with below-threshold entries, which we discard after solving.
-    transpose = len(scores) > len(scores[0])
+    transpose = len(scores) > width
     rows = list(zip(*scores)) if transpose else scores
 
     def preferred(i, j):

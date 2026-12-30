@@ -38,6 +38,10 @@ First identify plausible partners. Then choose a set of pairs that share no endp
 
 [The engine](../../engine.py) maps each 256d and 1024d cosine to `(1 + cosine) / 2` and averages the two results. Matching case-folded file stems add `0.03`, capped at 1. The two mapped scores are reported before the filename bonus. The offline preview uses a mean-centred grayscale thumbnail and handles flat images separately.
 
+When both screens have zero vectors at both dimensions, or both preview thumbnails are constant, the engine compares the original dimensions and decoded RGB pixels. Both scores become 1 for identical screens and 0 otherwise. PNG text and other file metadata do not affect this check. The optional `match.score_source` value `exact_rgb` identifies this fallback. `match.method` continues to identify the configured pipeline.
+
+`summary.visual_pruned_edges` counts eligible candidates removed by visual filtering across the entire run. When positive, the same count appears in each pair's trace as `match.batch_pruned_edges`. The count does not imply that any particular pairing changed. Retained scores keep their original values.
+
 ### 2. Count independent evidence within each component
 
 [The filter](../../landmarks.py) finds connected components of the bipartite graph of scores at or above `0.70`. Votes and coverage are computed independently in each component. Below, “batch” means the screens in one component. Groups with fewer than three screens on either side keep their original scores. In the remaining groups, [feature extraction](../../screen_features.py) looks for scanline fragments found on just one screen per side and moving by the same offset. It fills gaps with unique contrast patches at matching relative positions.

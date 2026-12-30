@@ -56,7 +56,7 @@ class Landmarks(NamedTuple):
 
     @classmethod
     def pixels_only(cls, load_rgb: Callable[[], Any]) -> Landmarks:
-        """Small batches only need pixel identity as a tie-break."""
+        """Small batches use RGB identity for empty directions and exact ties."""
         return cls({}, b"", pixels=_Pixels(load_rgb))
 
     def same_pixels(self, other: Landmarks) -> bool:
