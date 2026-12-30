@@ -54,6 +54,13 @@ def parse_date(value):
         return None
 
 
+def _period_hour(hour, period):
+    # 中午 spans noon, so 中午11点 is before noon while 中午1点 is after.
+    if period == "中午" and hour == 11:
+        return hour
+    return hour % 12 + (12 if period in {"下午", "晚上", "中午"} else 0)
+
+
 def parse_datetime(value):
     """Accept one complete written date, without filling year/time from today."""
     value = _clean_date(value)
@@ -68,7 +75,7 @@ def parse_datetime(value):
             year, month, day, period, hour, minute, second = colon.groups()
             hour = int(hour)
             if period and 1 <= hour <= 12:
-                hour = hour % 12 + (12 if period in {"下午", "晚上", "中午"} else 0)
+                hour = _period_hour(hour, period)
             elif period and ((period == "上午" and hour >= 12) or hour > 23):
                 return None
             return datetime(
@@ -85,7 +92,7 @@ def parse_datetime(value):
             if period:
                 if not 1 <= hour <= 12:
                     return None
-                hour = hour % 12 + (12 if period in {"下午", "晚上", "中午"} else 0)
+                hour = _period_hour(hour, period)
             return datetime(int(year), int(month), int(day), hour, int(minute or 0))
     except ValueError:
         return None
@@ -107,7 +114,7 @@ def _complete_end(value, anchor):
     anchor_day = anchor.date() if isinstance(anchor, datetime) else anchor
     if re.match(r"\d{1,2}月\d{1,2}日", value):
         candidate = _point(f"{anchor.year}年{value}")
-    elif re.match(r"\d{1,2}[-/]\d{1,2}(?:\s|$)", value):
+    elif re.match(r"\d{1,2}[-/]\d{1,2}(?:\s|T|$)", value):
         separator = "/" if "/" in value else "-"
         candidate = _point(f"{anchor.year}{separator}{value}")
     else:

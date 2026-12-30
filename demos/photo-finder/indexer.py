@@ -105,14 +105,27 @@ def _run_index(path: str, dim: int, lib_id: str, force: bool):
     meta = load_metadata(lib_id)
     embmeta = load_embmeta(lib_id, dim)
     prev_md5s = list(embmeta.get("md5s", []))
-    done_md5s = set(prev_md5s)
+    emb_path = embeddings_path(lib_id, dim)
+    md5s: list[str] = []
+    vectors: list[np.ndarray] = []
 
     if force:
-        done_md5s = set()
         save_embmeta(lib_id, dim, [])
-        embeddings_path(lib_id, dim).unlink(missing_ok=True)
+        emb_path.unlink(missing_ok=True)
         index_path(lib_id, dim).unlink(missing_ok=True)
+    elif emb_path.is_file():
+        prev = np.load(emb_path, mmap_mode="r")
+        if len(prev_md5s) == prev.shape[0]:
+            # 旧索引可能包含重复的 MD5，每个只保留一行
+            rows = dict(zip(prev_md5s, prev))
+            md5s = list(rows)
+            vectors = [np.array(v) for v in rows.values()]
+        else:
+            save_embmeta(lib_id, dim, [])
+            emb_path.unlink(missing_ok=True)
 
+    # 先确定可复用的向量再挑选待提取图片，缓存失效时才会全部重新提取
+    done_md5s = set(md5s)
     pending = []
     for p in files:
         md5 = md5_of(p)
@@ -124,6 +137,7 @@ def _run_index(path: str, dim: int, lib_id: str, force: bool):
             info["paths"].append(str(p))
         if md5 in done_md5s:
             continue
+        done_md5s.add(md5)
         pending.append((md5, p))
     save_metadata(lib_id, meta)
     update_library(lib_id, dirs=[str(Path(path).expanduser())])
@@ -134,18 +148,6 @@ def _run_index(path: str, dim: int, lib_id: str, force: bool):
         message=f"共 {len(files)} 个图片文件，MD5 去重后 {len(meta)} 张，本次待提取 {total} 张",
     )
 
-    emb_path = embeddings_path(lib_id, dim)
-    vectors = []
-    if not force and emb_path.is_file():
-        prev = np.load(emb_path, mmap_mode="r")
-        if len(done_md5s) == prev.shape[0]:
-            vectors = [np.array(prev[i]) for i in range(prev.shape[0])]
-        else:
-            done_md5s = set()
-            save_embmeta(lib_id, dim, [])
-            emb_path.unlink(missing_ok=True)
-
-    md5s = [md5 for md5 in prev_md5s if md5 in done_md5s]
     for idx, (md5, p) in enumerate(pending, start=1):
         set_progress(
             stage="embedding", done=idx, current=p.name,
@@ -159,7 +161,7 @@ def _run_index(path: str, dim: int, lib_id: str, force: bool):
             _persist(lib_id, dim, md5s, vectors)
             set_progress(message=f"待提取 {total} 张，已入库 {len(md5s)} 张（已保存检查点）")
 
-    if pending:
+    if pending or 0 < len(md5s) < len(prev_md5s):
         _persist(lib_id, dim, md5s, vectors)
     set_progress(
         running=False, stage="done", total=total, done=total, current="",

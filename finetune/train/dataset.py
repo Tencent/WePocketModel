@@ -143,13 +143,14 @@ def normalize_record(row, task, root):
 def load_jsonl(path, task):
     path = Path(path).resolve()
     rows = []
-    for line_number, line in enumerate(path.read_text().splitlines(), 1):
-        if not line.strip():
-            continue
-        try:
-            rows.append(normalize_record(json.loads(line), task, path.parent))
-        except (ValueError, TypeError, KeyError, FileNotFoundError) as exc:
-            raise ValueError(f"{path}:{line_number}: {exc}") from exc
+    with path.open(encoding="utf-8") as stream:
+        for line_number, line in enumerate(stream, 1):
+            if not line.strip():
+                continue
+            try:
+                rows.append(normalize_record(json.loads(line), task, path.parent))
+            except (ValueError, TypeError, KeyError, FileNotFoundError) as exc:
+                raise ValueError(f"{path}:{line_number}: {exc}") from exc
     if not rows:
         raise ValueError(f"empty dataset: {path}")
     return rows

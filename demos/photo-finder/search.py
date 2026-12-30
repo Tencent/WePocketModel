@@ -50,12 +50,16 @@ def _parse_index_token(token: str) -> int | None:
 
 
 def _referenced_in_message(message: str) -> list[int]:
-    """解析用户消息中「第N张」引用的编号（1-based，基于上轮结果）。"""
+    """解析用户消息中「第N张」或「图片 N」引用的编号（1-based，基于上轮结果）。"""
     import re
 
     nums = []
-    for m in re.finditer(r"第([0-9一二三四五六七八九十两]+)张", message):
-        n = _parse_index_token(m.group(1))
+    pattern = (
+        r"第\s*([0-9一二三四五六七八九十两]+)\s*张"
+        r"|图片\s*([0-9]+)(?![0-9a-zA-Z]|\s*[张个条幅])"
+    )
+    for m in re.finditer(pattern, message):
+        n = _parse_index_token(m.group(1) or m.group(2))
         if n is not None:
             nums.append(n)
     return sorted(set(nums))
@@ -69,7 +73,8 @@ def _referenced_in_reply(reply: str, valid: set[int]) -> list[int]:
     return sorted({n for n in nums if n in valid})
 
 
-_SEARCH_HINTS = ("找", "搜", "查找", "检索", "有没有", "有哪些", "哪些图片", "图片", "照片")
+_SEARCH_ACTIONS = ("找", "搜", "查找", "检索", "有没有", "有哪些", "哪些图片", "哪些照片")
+_SEARCH_HINTS = (*_SEARCH_ACTIONS, "图片", "照片")
 _REFER_HINTS = ("第一张", "第二张", "第三张", "第四张", "图片1", "图片2", "图片3", "图片4",
                 "这个", "它", "他们", "里面", "其中", "那第二", "上一", "刚才", "这些",
                 "哪张", "哪一张", "哪一个", "哪个")
@@ -79,8 +84,12 @@ def _looks_like_search(message: str) -> bool:
     return any(h in message for h in _SEARCH_HINTS)
 
 
+def _has_search_action(message: str) -> bool:
+    return any(h in message for h in _SEARCH_ACTIONS)
+
+
 def _has_reference(message: str) -> bool:
-    return any(h in message for h in _REFER_HINTS)
+    return bool(_referenced_in_message(message)) or any(h in message for h in _REFER_HINTS)
 
 
 def detect_intent(
@@ -93,7 +102,7 @@ def detect_intent(
     优先用模型的 decision 结构化选择，失败时退化为规则判断。
     """
     # 强信号规则快速通道：有上轮结果且消息含指代词，几乎必然是追问
-    if has_results and _has_reference(message) and not _looks_like_search(message):
+    if has_results and _has_reference(message) and not _has_search_action(message):
         return "chat"
 
     engine = get_engine()
@@ -248,24 +257,16 @@ def parse_requested_top_k(message: str) -> int | None:
     """
     import re
 
-    def to_int(token: str) -> int | None:
-        if token.isdigit():
-            return int(token)
-        if token in _CN_NUM:
-            return _CN_NUM[token]
-        return None
-
-    n = None
     m = re.search(r"top\s*([0-9一二三四五六七八九十两]+)", message, re.IGNORECASE)
     if not m:
         m = re.search(r"前\s*([0-9一二三四五六七八九十两]+)", message)
-    if not m:
-        m = re.search(r"([0-9一二三四五六七八九十两]+)\s*[张个条幅]", message)
     if m:
-        n = to_int(m.group(1))
+        return _parse_index_token(m.group(1))
 
-    if n is None:
+    m = re.search(r"([0-9一二三四五六七八九十两]+)\s*[张个条幅]", message)
+    if not m:
         return None
+    n = _parse_index_token(m.group(1))
     # 「找一张海边的照片」是检索习惯表达，不视为只要 1 张
     if n == 1 and not re.search(r"只|仅", message):
         return None
@@ -363,7 +364,7 @@ def ask_about_results(
 ) -> dict:
     """针对上一轮检索结果做多模态问答。
 
-    用户消息点名「第N张」时只把对应图片给模型；回复中引用了哪些
+    用户消息点名「第N张」或「图片 N」时只把对应图片给模型；回复中引用了哪些
     「图片N」，就只附带哪些图片，与回答内容保持一致。
     """
     # 先按上轮结果编号，再检查文件是否存在。跳过失效路径时不能改变其他图片的编号。

@@ -78,6 +78,10 @@ def _image(path: Path):
 
 def _vector(image: Any, size: tuple[int, int] = (16, 16)) -> list[float]:
     gray = image.convert("L").resize(size, Image.Resampling.BILINEAR)
+    low, high = gray.getextrema()
+    if low == high:
+        # A constant thumbnail has no direction after mean centering.
+        return []
     values = [float(value) / 255.0 for value in gray.tobytes()]
     mean = sum(values) / max(1, len(values))
     centered = [value - mean for value in values]
@@ -345,8 +349,12 @@ class RegressionEngine:
         candidates: list[tuple[float, float, float, Path, Path]] = []
         for left in baseline:
             for right in candidate:
-                similarity_256 = (_cosine(vectors_a[left], vectors_b[right]) + 1.0) / 2.0
-                similarity_1024 = (_cosine(vectors_a_1024[left], vectors_b_1024[right]) + 1.0) / 2.0
+                if not vectors_a[left] and not vectors_b[right]:
+                    # Only the visual fallback can have two constant thumbnails.
+                    similarity_256 = similarity_1024 = float(base_images[left] == cand_images[right])
+                else:
+                    similarity_256 = (_cosine(vectors_a[left], vectors_b[right]) + 1.0) / 2.0
+                    similarity_1024 = (_cosine(vectors_a_1024[left], vectors_b_1024[right]) + 1.0) / 2.0
                 similarity = (similarity_256 + similarity_1024) / 2.0
                 if left.stem.casefold() == right.stem.casefold():
                     similarity = min(1.0, similarity + .03)

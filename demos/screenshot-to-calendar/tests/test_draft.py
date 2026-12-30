@@ -43,6 +43,18 @@ class DraftTests(unittest.TestCase):
                     self.assertEqual(d["start"], "2026-11-11T14:00:00")
                     self.assertEqual(d["end"], expected_end)
 
+    def test_yearless_iso_end_uses_only_the_explicit_start_year(self):
+        draft = parse_extraction("开始时间：2028-02-28T20:00\n结束时间：02-29T02:30")
+        self.assertEqual(draft["end"], "2028-02-29T02:30:00")
+        self.assertEqual(draft["source"]["end"], "02-29T02:30")
+        for text in [
+            "开始时间：2027-02-28T20:00\n结束时间：02-29T02:30",
+            "开始时间：2028-12-31T20:00\n结束时间：01-01T02:30",
+            "结束时间：02-29T02:30",
+        ]:
+            with self.subTest(text=text):
+                self.assertEqual(parse_extraction(text)["end"], "")
+
     def test_separate_abbreviated_end_uses_explicit_start_year(self):
         d = parse_extraction("开始时间：2026年11月11日14:00\n结束时间：11月11日17:30")
         self.assertEqual(d["end"], "2026-11-11T17:30:00")
@@ -240,6 +252,21 @@ class DraftTests(unittest.TestCase):
                 d = parse_extraction(text)
                 self.assertTrue(d["all_day"])
                 self.assertEqual((d["start"], d["end"]), (start, end))
+
+    def test_midday_range_starts_before_noon(self):
+        for start, end in [
+            ("中午11:30", "中午12:15"),
+            ("中午11点30分", "中午12点15分"),
+        ]:
+            with self.subTest(start=start):
+                draft = parse_extraction(f"活动时间：2027年4月9日{start} 至 {end}")
+                self.assertEqual(draft["start"], "2027-04-09T11:30:00")
+                self.assertEqual(draft["end"], "2027-04-09T12:15:00")
+
+    def test_midday_one_and_evening_eleven_remain_pm(self):
+        draft = parse_extraction("活动时间：2027年4月9日中午1点 至 晚上11:00")
+        self.assertEqual(draft["start"], "2027-04-09T13:00:00")
+        self.assertEqual(draft["end"], "2027-04-09T23:00:00")
 
     def test_chinese_clock_and_weekday_are_normalized(self):
         d = parse_extraction(
