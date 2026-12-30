@@ -111,6 +111,20 @@ class PageRecord:
     auto_category: str = ""
     auto_category_conf: float = 0.0
 
+    def bm25_terms(self) -> tuple[Counter[str], int]:
+        """Reuse term counts while the searchable fields of this page match."""
+        fields = (
+            self.title, self.title_zh, self.doc_name, self.doc_name_zh,
+            " ".join(self.tags), " ".join(self.tags_zh), self.lexical_text,
+        )
+        # Keep the cache on the page, outside dataclass fields exported by asdict.
+        cached = getattr(self, "_bm25_cache", None)
+        if cached is None or cached[0] != fields:
+            tokens = _tokenize_for_bm25(" ".join(fields))
+            cached = fields, (Counter(tokens), max(1, len(tokens)))
+            self._bm25_cache = cached
+        return cached[1]
+
 
 @dataclass
 class RetrievalCandidate:
@@ -714,27 +728,22 @@ class AirGapDocRAG:
         docs_tokens: dict[int, Counter[str]] = {}
         doc_lens: dict[int, int] = {}
         df: Counter[str] = Counter()
+        # Document frequencies depend on the selected scope. Only query terms
+        # need an IDF, even when a page contains thousands of distinct tokens.
+        query_terms = set(q_tokens)
         for idx in indices:
-            p = self.pages[idx]
-            blob = " ".join(
-                [
-                    p.title,
-                    p.title_zh,
-                    p.doc_name,
-                    p.doc_name_zh,
-                    " ".join(p.tags),
-                    " ".join(p.tags_zh),
-                    p.lexical_text,
-                ]
-            )
-            toks = _tokenize_for_bm25(blob)
-            cnt = Counter(toks)
+            cnt, length = self.pages[idx].bm25_terms()
             docs_tokens[idx] = cnt
-            doc_lens[idx] = max(1, len(toks))
-            for t in cnt:
-                df[t] += 1
+            doc_lens[idx] = length
+            for term in query_terms:
+                if term in cnt:
+                    df[term] += 1
 
         n_docs = len(indices)
+        idf = {
+            term: math.log(1.0 + (n_docs - freq + 0.5) / (freq + 0.5))
+            for term, freq in df.items()
+        }
         avgdl = sum(doc_lens.values()) / max(1, n_docs)
         k1, b = 1.5, 0.75
         scores: dict[int, float] = {}
@@ -746,8 +755,7 @@ class AirGapDocRAG:
                 tf = cnt.get(qt, 0)
                 if tf <= 0:
                     continue
-                idf = math.log(1.0 + (n_docs - df[qt] + 0.5) / (df[qt] + 0.5))
-                s += idf * (tf * (k1 + 1.0)) / (tf + k1 * (1.0 - b + b * dl / avgdl))
+                s += idf[qt] * (tf * (k1 + 1.0)) / (tf + k1 * (1.0 - b + b * dl / avgdl))
             scores[idx] = s
         return scores
 
