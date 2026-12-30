@@ -14,9 +14,13 @@ import math
 import shutil
 import tempfile
 import time
+from functools import partial
+from operator import mul
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
+from landmarks import Landmarks, filter_candidates, landmarks
+from matching import MIN_SIMILARITY, optimal_pairs
 from wepm_backend import ImagePreflightError, preflight_images
 
 try:
@@ -49,21 +53,56 @@ SEVERITY_CRITERIA = (
 REGION_GRID = (("top_left", 0, 0), ("top_center", 1, 0), ("top_right", 2, 0),
                ("middle_left", 0, 1), ("middle_center", 1, 1), ("middle_right", 2, 1),
                ("bottom_left", 0, 2), ("bottom_center", 1, 2), ("bottom_right", 2, 2))
+DECODE_CACHE_PIXELS = 16 * 1024 * 1024  # ~64 MiB for Pillow RGB images
+MAX_SCREENSHOTS_PER_SIDE = 80
 
 
 class InputError(ValueError):
     """Input directories do not contain a safe, usable screenshot set."""
 
 
-def _files(directory: str | Path) -> list[Path]:
+class _ScreenshotVersions:
+    """Track in-place writes and atomic replacements without decoding again."""
+
+    def __init__(self, paths: list[Path]) -> None:
+        self.expected = {path: self._version(path) for path in paths}
+
+    @staticmethod
+    def _version(path: Path) -> tuple[int, ...]:
+        try:
+            stat = path.stat()
+        except OSError as exc:
+            raise InputError(f"screenshot changed or unavailable: {path.name}. Please rerun.") from exc
+        return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+
+    def check(self, path: Path) -> None:
+        if self._version(path) != self.expected[path]:
+            raise InputError(f"screenshot changed during comparison: {path.name}. Please rerun.")
+
+    def check_all(self) -> None:
+        for path in self.expected:
+            self.check(path)
+
+    def preflight(self, paths: list[Path], remember: Callable[[Path, Any], None]) -> list[Path]:
+        checked = preflight_images(paths, max_images=MAX_SCREENSHOTS_PER_SIDE, on_decoded=remember)
+        # Track both the original links and the resolved paths the backend opens.
+        for source, resolved in zip(paths, checked):
+            self.expected.setdefault(resolved, self.expected[source])
+        return checked
+
+
+def _screenshot_paths(directory: str | Path) -> list[Path]:
     path = Path(directory).expanduser()
     if not path.is_dir():
         raise InputError(f"screenshot directory does not exist: {path}")
     files = sorted((item for item in path.iterdir() if item.is_file() and item.suffix.lower() in RASTER_SUFFIXES), key=lambda item: item.name.casefold())
     if not files:
         raise InputError(f"screenshot directory is empty: {path.name}")
-    # preflight happens before constructing/using any backend.
-    return preflight_images(files, max_images=80)
+    return files
+
+
+def _files(directory: str | Path) -> list[Path]:
+    return preflight_images(_screenshot_paths(directory), max_images=MAX_SCREENSHOTS_PER_SIDE)
 
 
 def _image(path: Path):
@@ -90,44 +129,43 @@ def _vector(image: Any, size: tuple[int, int] = (16, 16)) -> list[float]:
 
 
 def _cosine(left: list[float], right: list[float]) -> float:
-    n = min(len(left), len(right))
-    if not n:
-        return 0.0
-    return max(-1.0, min(1.0, sum(left[i] * right[i] for i in range(n))))
+    # Keep the same product and summation order, including at the cutoff.
+    return max(-1.0, min(1.0, sum(map(mul, left, right))))
 
 
-def _pixel_diff(left: Any, right: Any) -> float:
-    if left.size != right.size:
-        right = right.resize(left.size, Image.Resampling.BILINEAR)
-    difference = ImageChops.difference(left, right)
-    stat = ImageStat.Stat(difference)
-    # Mean channel delta normalized to [0, 1] is stable across screenshot sizes.
-    return min(1.0, sum(stat.mean) / (3.0 * 255.0))
+def _mean_drift(channel_sums: list[float], pixels: int) -> float:
+    return min(1.0, sum(value / pixels for value in channel_sums) / (3.0 * 255.0))
 
 
-def _region_drift(left: Any, right: Any) -> list[dict[str, Any]]:
-    if left.size != right.size:
-        right = right.resize(left.size, Image.Resampling.BILINEAR)
-    width, height = left.size
+def _drift_stats(difference: Any) -> tuple[float, list[dict[str, Any]]]:
+    """The nine tiles partition the image, so their RGB sums give the global mean too."""
+    width, height = difference.size
     output = []
+    totals = [0., 0., 0.]
     for name, col, row in REGION_GRID:
         x0, x1 = width * col // 3, width * (col + 1) // 3
         y0, y1 = height * row // 3, height * (row + 1) // 3
-        a, b = left.crop((x0, y0, x1, y1)), right.crop((x0, y0, x1, y1))
-        output.append({"name": name, "drift": _pixel_diff(a, b), "box": [col / 3, row / 3, (col + 1) / 3, (row + 1) / 3]})
-    return output
+        sums = ImageStat.Stat(difference.crop((x0, y0, x1, y1))).sum
+        totals = [a + b for a, b in zip(totals, sums)]
+        drift = _mean_drift(sums, (x1 - x0) * (y1 - y0))
+        output.append({"name": name, "drift": drift, "box": [col / 3, row / 3, (col + 1) / 3, (row + 1) / 3]})
+    return _mean_drift(totals, width * height), output
 
 
 def _diff_roi_boxes(left: Any, right: Any, max_regions: int = 2) -> list[tuple[int, int, int, int]]:
+    if left.size != right.size:
+        right = right.resize(left.size, Image.Resampling.BILINEAR)
+    return _cluster_boxes(ImageChops.difference(left, right), max_regions)
+
+
+def _cluster_boxes(difference: Any, max_regions: int) -> list[tuple[int, int, int, int]]:
     """Cluster changed pixels on a 32×24 grid, preserving separate UI defects."""
     if max_regions not in (1, 2):
         raise ValueError("max_regions must be 1 or 2")
-    if left.size != right.size:
-        right = right.resize(left.size, Image.Resampling.BILINEAR)
-    width, height = left.size
+    width, height = difference.size
     if width < 64 or height < 64:
         return [(0, 0, width, height)]
-    diff = ImageChops.difference(left, right).convert("L")
+    diff = difference.convert("L")
     mask = diff.point(lambda p: 255 if p > 8 else 0)
     if mask.getbbox() is None:
         return [(0, 0, width, height)]
@@ -260,11 +298,12 @@ class RegressionEngine:
         self._paths: dict[str, tuple[Path, Path]] = {}
         self._roi_root: Path | None = None
         self._roi_paths: dict[str, list[tuple[Path, Path]]] = {}
+        self._embed_seconds = 0.0
+        self._visual_pruned_edges = 0
 
-    def _prepare_roi_pairs(self, pair_id: str, left_image: Any, right_image: Any, max_regions: int) -> list[dict[str, Any]]:
-        if right_image.size != left_image.size:
-            right_image = right_image.resize(left_image.size, Image.Resampling.BILINEAR)
-        boxes = _diff_roi_boxes(left_image, right_image, max_regions=max_regions)
+    def _prepare_roi_pairs(self, pair_id: str, left_image: Any, right_image: Any,
+                           difference: Any, max_regions: int) -> list[dict[str, Any]]:
+        boxes = _cluster_boxes(difference, max_regions)
         if self._roi_root is None:
             self._roi_root = Path(tempfile.mkdtemp(prefix="wepm-ui-roi-"))
         width, height = left_image.size
@@ -279,7 +318,8 @@ class RegressionEngine:
             x0, y0, x1, y1 = bbox
             regions.append({"index": index, "bbox": list(bbox),
                             "norm_box": [x0 / width, y0 / height, x1 / width, y1 / height],
-                            "width": x1 - x0, "height": y1 - y0, "drift": _pixel_diff(before, after),
+                            "width": x1 - x0, "height": y1 - y0,
+                            "drift": _mean_drift(ImageStat.Stat(difference.crop(bbox)).sum, before.width * before.height),
                             "noul": 0.0, "category": "benign_dynamic_change", "severity": "P3",
                             "flagged": False, "before_crop": str(left_roi), "after_crop": str(right_roi),
                             "choice_probs": {}, "score_probs": {}, "decision_trace": {}})
@@ -321,56 +361,107 @@ class RegressionEngine:
             values = [float(value) for value in vector[:dimension]]
             if not all(math.isfinite(value) for value in values):
                 return None
-            # Mean-centered embeddings of constant mock thumbnails have no direction.
+            # A well-formed zero embedding has no direction. None still means invalid input.
             return values if any(values) else []
         except (KeyError, TypeError, ValueError):
             return None
 
-    def _match(self, baseline: list[Path], candidate: list[Path]) -> tuple[list[dict[str, Any]], list[Path], list[Path]]:
-        base_images = {path: _image(path) for path in baseline}
-        cand_images = {path: _image(path) for path in candidate}
-        all_paths = baseline + candidate
-        embedding_results: dict[Path, Any] = {}
-        if self.backend is not None and hasattr(self.backend, "embed"):
-            # All paths have already passed preflight and Pillow decode before a
-            # backend call can trigger lazy model loading.
-            embedding_results = {path: self._embed_probe(path) for path in all_paths}
-            vectors_a = {path: self._embedding_vector(embedding_results[path], 256) for path in baseline}
-            vectors_b = {path: self._embedding_vector(embedding_results[path], 256) for path in candidate}
-            vectors_a_1024 = {path: self._embedding_vector(embedding_results[path], 1024) for path in baseline}
-            vectors_b_1024 = {path: self._embedding_vector(embedding_results[path], 1024) for path in candidate}
-            if any(vector is None for vector in (*vectors_a.values(), *vectors_b.values(), *vectors_a_1024.values(), *vectors_b_1024.values())):
-                raise ValueError("backend did not return valid 256d and 1024d MRL embeddings")
-            method = "mrl_cosine_256_1024"
+    def _match(
+        self, baseline: list[Path], candidate: list[Path], *,
+        visuals: dict[Path, list[float]] | None = None,
+        features: dict[Path, Landmarks] | None = None,
+        versions: _ScreenshotVersions | None = None,
+    ) -> tuple[list[dict[str, Any]], list[Path], list[Path]]:
+        # Preflight resolves links. A path can only participate once per side.
+        baseline = list(dict.fromkeys(baseline))
+        candidate = list(dict.fromkeys(candidate))
+        paths = dict.fromkeys(baseline + candidate)
+        if features is None:
+            features = {}
+        stems = {path: path.stem.casefold() for path in paths}
+        coarse, fine, seconds = {}, {}, {}
+        use_landmarks = min(len(baseline), len(candidate)) >= 3
+        use_mrl = self.backend is not None and hasattr(self.backend, "embed")
+        if use_mrl:
+            # Preflight already decoded every input. Only the backend needs pixels here.
+            for path in paths:
+                if versions is not None:
+                    versions.check(path)
+                result = self._embed_probe(path)
+                if versions is not None:
+                    versions.check(path)
+                coarse[path] = self._embedding_vector(result, 256)
+                fine[path] = self._embedding_vector(result, 1024)
+                if coarse[path] is None or fine[path] is None:
+                    raise ValueError("backend did not return valid 256d and 1024d MRL embeddings")
+                seconds[path] = float(result.get("seconds", 0.0))
         else:
-            vectors_a = {path: _vector(image) for path, image in base_images.items()}
-            vectors_b = {path: _vector(image) for path, image in cand_images.items()}
-            vectors_a_1024, vectors_b_1024 = vectors_a, vectors_b
-            method = "visual_fallback"
-        candidates: list[tuple[float, float, float, Path, Path]] = []
-        for left in baseline:
-            for right in candidate:
-                if not (vectors_a[left] or vectors_b[right] or vectors_a_1024[left] or vectors_b_1024[right]):
-                    # With no directional information at either resolution, require exact pixels.
-                    similarity_256 = similarity_1024 = float(base_images[left] == cand_images[right])
+            for path in paths:
+                if visuals is None:
+                    image = _image(path)
+                    coarse[path] = _vector(image)
+                    if use_landmarks:
+                        features[path] = landmarks(image, load_rgb=partial(_image, path))
                 else:
-                    similarity_256 = (_cosine(vectors_a[left], vectors_b[right]) + 1.0) / 2.0
-                    similarity_1024 = (_cosine(vectors_a_1024[left], vectors_b_1024[right]) + 1.0) / 2.0
-                similarity = (similarity_256 + similarity_1024) / 2.0
-                if left.stem.casefold() == right.stem.casefold():
+                    coarse[path] = visuals[path]
+            fine = coarse
+
+        for path in paths:
+            if path not in features:
+                load = partial(_image, path)
+                features[path] = landmarks(load(), load_rgb=load) if use_landmarks else Landmarks.pixels_only(load)
+        directionless = {p for p in paths if not coarse[p] and not fine[p]}
+
+        scores = []
+        raw_scores = []
+        for left in baseline:
+            row, raw_row = [], []
+            for right in candidate:
+                if left in directionless and right in directionless:
+                    # Pixel identity is evidence here, before the eligibility cutoff.
+                    low = high = float(features[left].same_pixels(features[right]))
+                else:
+                    low = (_cosine(coarse[left], coarse[right]) + 1.0) / 2.0
+                    high = (_cosine(fine[left], fine[right]) + 1.0) / 2.0 if use_mrl else low
+                similarity = (low + high) / 2.0
+                if stems[left] == stems[right]:
                     similarity = min(1.0, similarity + .03)
-                candidates.append((similarity, similarity_256, similarity_1024, left, right))
-        pairs: list[dict[str, Any]] = []
-        used_a: set[Path] = set()
-        used_b: set[Path] = set()
-        for similarity, similarity_256, similarity_1024, left, right in sorted(candidates, reverse=True, key=lambda item: item[0]):
-            if left in used_a or right in used_b or similarity < .70:
-                continue
-            used_a.add(left); used_b.add(right)
-            embed_seconds = sum(float(embedding_results[path].get("seconds", 0.0)) for path in (left, right)) if embedding_results else 0.0
-            pairs.append({"baseline": left, "candidate": right, "similarity": similarity,
-                          "similarity_256": similarity_256, "similarity_1024": similarity_1024,
-                          "method": method, "embed_s": embed_seconds})
+                row.append(similarity)
+                raw_row.append((low, high))
+            scores.append(row)
+            raw_scores.append(raw_row)
+
+        # Count each probe once, including screens that end up unmatched.
+        self._embed_seconds = sum(seconds.values(), 0.0)
+        pairs = []
+        used_a, used_b = set(), set()
+        before = [features[p] for p in baseline]
+        after = [features[p] for p in candidate]
+        self._visual_pruned_edges = 0
+        if use_landmarks:
+            filtered = filter_candidates(scores, before, after, model_evidence=use_mrl)
+            if filtered is not scores:
+                self._visual_pruned_edges = sum(
+                    a >= MIN_SIMILARITY > b
+                    for original, kept in zip(scores, filtered) if original != kept
+                    for a, b in zip(original, kept)
+                )
+            scores = filtered
+
+        def prefer(i, j):
+            return before[i].same_pixels(after[j])
+
+        for i, j in optimal_pairs(scores, prefer=prefer):
+            left, right = baseline[i], candidate[j]
+            used_a.add(left)
+            used_b.add(right)
+            low, high = raw_scores[i][j]
+            pairs.append({"baseline": left, "candidate": right, "similarity": scores[i][j],
+                          "similarity_256": low, "similarity_1024": high,
+                          "method": "mrl_cosine_256_1024" if use_mrl else "visual_fallback",
+                          "embed_s": seconds.pop(left, 0.0) + seconds.pop(right, 0.0)})
+            if left in directionless and right in directionless:
+                pairs[-1]["score_source"] = "exact_rgb"
         pairs.sort(key=lambda pair: str(pair["baseline"]).casefold())
         return pairs, [path for path in baseline if path not in used_a], [path for path in candidate if path not in used_b]
 
@@ -428,11 +519,72 @@ class RegressionEngine:
     def run(self, baseline_dir: str | Path, candidate_dir: str | Path, *, gate_threshold: float = .15,
             generate: bool = True, single_roi: bool = False, progress: Callable[..., Any] | None = None) -> dict[str, Any]:
         if not math.isfinite(float(gate_threshold)) or not 0 <= float(gate_threshold) <= 1:
-            raise ValueError("gate_threshold must be between 0 and 1")
+            raise InputError("gate_threshold must be between 0 and 1")
         started = time.perf_counter()
-        baseline, candidate = _files(baseline_dir), _files(candidate_dir)
+        baseline = _screenshot_paths(baseline_dir)
+        candidate = _screenshot_paths(candidate_dir)
+        versions = _ScreenshotVersions(baseline + candidate)
+        # Identical filenames reuse pair IDs. A failed run must not overwrite
+        # crops still needed for the previous result's on-demand reports.
+        previous_root, previous_rois, previous_paths = self._roi_root, self._roi_paths, self._paths
+        self._roi_root, self._roi_paths, self._paths = None, {}, {}
+        try:
+            result = self._compare(baseline, candidate, versions, gate_threshold, generate, single_roi, progress)
+            # Include unmatched files and changes during the last progress callback.
+            versions.check_all()
+        except BaseException as exc:
+            if self._roi_root is not None:
+                shutil.rmtree(self._roi_root, ignore_errors=True)
+            self._roi_root, self._roi_paths, self._paths = previous_root, previous_rois, previous_paths
+            if isinstance(exc, Exception) and not isinstance(exc, InputError):
+                # A concurrent write can also surface as a preflight or backend read failure.
+                versions.check_all()
+            raise
+        if previous_root is not None:
+            shutil.rmtree(previous_root, ignore_errors=True)
+        result["summary"]["wall_s"] = time.perf_counter() - started
+        self.last_result = result
+        self._pair_index = {str(pair["id"]): pair for pair in result["pairs"]}
+        return result
+
+    def _compare(self, baseline: list[Path], candidate: list[Path], versions: _ScreenshotVersions,
+                 gate_threshold: float, generate: bool, single_roi: bool,
+                 progress: Callable[..., Any] | None) -> dict[str, Any]:
+        use_landmarks = min(len(baseline), len(candidate)) >= 3
+        # Reuse preflight pixels for matching and ROI extraction in this run only.
+        decoded = {}
+        features = {}
+        visuals = {} if not hasattr(self.backend, "embed") else None
+        remaining_pixels = DECODE_CACHE_PIXELS
+
+        def remember(path: Path, image: Any) -> None:
+            nonlocal remaining_pixels
+            if path in features or path in decoded or (visuals is not None and path in visuals):
+                return
+            pixels = image.width * image.height
+            cache = pixels <= remaining_pixels
+            rgb = image.convert("RGB") if cache or visuals is not None else image
+            load = partial(load_image, path)
+            features[path] = landmarks(rgb, load_rgb=load) if use_landmarks else Landmarks.pixels_only(load)
+            if visuals is not None:
+                visuals[path] = _vector(rgb)
+            if cache:
+                decoded[path] = rgb
+                remaining_pixels -= pixels
+
+        def load_image(path: Path):
+            versions.check(path)
+            if path in decoded:
+                return decoded[path]
+            try:
+                return _image(path)
+            finally:
+                versions.check(path)
+
+        manifest_file = baseline[0].parent.resolve().parent / "manifest.json"
+        baseline = versions.preflight(baseline, remember)
+        candidate = versions.preflight(candidate, remember)
         display_titles: dict[str, str] = {}
-        manifest_file = Path(baseline_dir).expanduser().resolve().parent / "manifest.json"
         if manifest_file.is_file():
             try:
                 manifest_data = json.loads(manifest_file.read_text(encoding="utf-8"))
@@ -443,18 +595,34 @@ class RegressionEngine:
             except Exception:
                 pass
         if progress: progress("embed", {"completed": 0, "total": len(baseline) + len(candidate)})
-        matched, unmatched_a, unmatched_b = self._match(baseline, candidate)
+        versions.check_all()
+        matched, unmatched_a, unmatched_b = self._match(
+            baseline, candidate, visuals=visuals, features=features, versions=versions,
+        )
+        features.clear()
+        if visuals is not None:
+            visuals.clear()
         pairs: list[dict[str, Any]] = []
-        total_embed_s = 0.0
+        total_embed_s = self._embed_seconds
+        for path in unmatched_a + unmatched_b:
+            decoded.pop(path, None)
         for index, match in enumerate(matched, 1):
             left, right = match["baseline"], match["candidate"]
-            left_image, right_image = _image(left), _image(right)
-            pixel = _pixel_diff(left_image, right_image)
-            regions = _region_drift(left_image, right_image)
+            left_image, right_image = load_image(left), load_image(right)
+            decoded.pop(left, None)
+            decoded.pop(right, None)
+            if left_image.size != right_image.size:
+                right_image = right_image.resize(left_image.size, Image.Resampling.BILINEAR)
+            difference = ImageChops.difference(left_image, right_image)
+            pixel, regions = _drift_stats(difference)
             pair_id = hashlib.sha1(f"{left.name}\0{right.name}".encode()).hexdigest()[:12]
-            roi_boxes = self._prepare_roi_pairs(pair_id, left_image, right_image, 1 if single_roi else 2)
+            roi_boxes = self._prepare_roi_pairs(pair_id, left_image, right_image, difference, 1 if single_roi else 2)
+            del difference, left_image, right_image
             pair = {"id": pair_id, "title": display_titles.get(left.name, left.stem.replace("_", " ").title()), "category": "benign_dynamic_change", "severity": "P3", "release": "PASS", "baseline": str(left), "candidate": str(right), "pixel_diff": pixel, "regions": regions, "roi_bbox": roi_boxes[0]["bbox"], "roi_boxes": roi_boxes, "match": {"method": match["method"], "similarity": match["similarity"], "similarity_256": match["similarity_256"], "similarity_1024": match["similarity_1024"], "baseline_name": left.name, "candidate_name": right.name}, "timings": {"embed_s": match["embed_s"]}, "decision_trace": {}, "choice_probs": {}, "score_probs": {}, "noul": 0.0, "early_exit": False, "report": None}
-            total_embed_s += match["embed_s"]
+            if "score_source" in match:
+                pair["match"]["score_source"] = match["score_source"]
+            if self._visual_pruned_edges:
+                pair["match"]["batch_pruned_edges"] = self._visual_pruned_edges
             noul_started = time.perf_counter()
             for region, images in zip(roi_boxes, self._roi_paths[pair_id]):
                 context = {**pair, "pixel_diff": region["drift"]} if len(roi_boxes) > 1 else pair
@@ -502,10 +670,11 @@ class RegressionEngine:
         runtime.setdefault("device", "cpu")
         runtime.setdefault("precision", "fp32")
         runtime.setdefault("real_model", False)
-        result = {"schema_version": 1, "pairs": pairs, "unmatched_baseline": [{"name": path.name, "path": str(path)} for path in unmatched_a], "unmatched_candidate": [{"name": path.name, "path": str(path)} for path in unmatched_b], "gate_threshold": float(gate_threshold), "single_roi": bool(single_roi), "runtime": runtime, "summary": {"total": len(pairs), "regressions": regressions, "early_exits": sum(pair["early_exit"] for pair in pairs), "generated": sum(bool(pair.get("report")) for pair in pairs), "embed_s": total_embed_s, "wall_s": time.perf_counter() - started}}
-        self.last_result = result
-        self._pair_index = {str(pair["id"]): pair for pair in pairs}
-        if progress: progress("complete", {"completed": len(pairs), "total": len(pairs)})
+        result = {"schema_version": 1, "pairs": pairs, "unmatched_baseline": [{"name": path.name, "path": str(path)} for path in unmatched_a], "unmatched_candidate": [{"name": path.name, "path": str(path)} for path in unmatched_b], "gate_threshold": float(gate_threshold), "single_roi": bool(single_roi), "runtime": runtime, "summary": {"total": len(pairs), "regressions": regressions, "early_exits": sum(pair["early_exit"] for pair in pairs), "generated": sum(bool(pair.get("report")) for pair in pairs), "embed_s": total_embed_s}}
+        result["summary"]["visual_pruned_edges"] = self._visual_pruned_edges
+        if progress:
+            versions.check_all()
+            progress("complete", {"completed": len(pairs), "total": len(pairs)})
         return result
 
     def _generate_pair(self, pair: dict[str, Any]) -> dict[str, Any]:
@@ -564,11 +733,15 @@ class RegressionEngine:
         return pair
 
     def close(self) -> None:
-        if self.backend is not None and hasattr(self.backend, "close"):
-            self.backend.close()
-        if self._roi_root is not None:
-            shutil.rmtree(self._roi_root, ignore_errors=True)
-            self._roi_root = None
+        try:
+            if self.backend is not None and hasattr(self.backend, "close"):
+                self.backend.close()
+        finally:
+            if self._roi_root is not None:
+                shutil.rmtree(self._roi_root, ignore_errors=True)
+                self._roi_root = None
+            self._roi_paths.clear()
+            self._paths.clear()
 
 
 # Backwards-compatible short name for the server and CLI.

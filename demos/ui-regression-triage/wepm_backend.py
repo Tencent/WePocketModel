@@ -30,8 +30,9 @@ def _magic(data: bytes) -> bool:
                 or (len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP"))
 
 
-def preflight_images(paths: Iterable[str | Path], *, max_images: int = MAX_DECISION_IMAGES) -> list[Path]:
-    """Resolve, size-check, verify and fully decode every raster before loading."""
+def preflight_images(paths: Iterable[str | Path], *, max_images: int = MAX_DECISION_IMAGES,
+                     on_decoded: Callable[[Path, Any], None] | None = None) -> list[Path]:
+    """Validate each raster and lend its decoded pixels to an optional callback."""
     from PIL import Image
 
     values = list(paths)
@@ -42,6 +43,7 @@ def preflight_images(paths: Iterable[str | Path], *, max_images: int = MAX_DECIS
         path = Path(raw).expanduser()
         if not path.is_file() or path.suffix.lower() not in RASTER_SUFFIXES:
             raise ImagePreflightError(f"not a supported screenshot: {path.name}")
+        decoded = None
         try:
             resolved = path.resolve(strict=True)
             if not 0 < resolved.stat().st_size <= MAX_IMAGE_BYTES:
@@ -53,12 +55,19 @@ def preflight_images(paths: Iterable[str | Path], *, max_images: int = MAX_DECIS
                 if image.width < 3 or image.height < 3 or image.width * image.height > MAX_IMAGE_PIXELS:
                     raise ImagePreflightError(f"screenshot dimensions must be at least 3x3 and at most {MAX_IMAGE_PIXELS} pixels: {path.name}")
                 image.verify()
-            with Image.open(resolved) as image:
-                image.load()
+            decoded = Image.open(resolved)
+            decoded.load()
         except ImagePreflightError:
             raise
         except Exception as exc:
             raise ImagePreflightError(f"unable to decode screenshot: {path.name}") from exc
+        else:
+            # A failure in downstream feature extraction is not a decode error.
+            if on_decoded is not None:
+                on_decoded(resolved, decoded)
+        finally:
+            if decoded is not None:
+                decoded.close()
         checked.append(resolved)
     return checked
 
@@ -212,9 +221,11 @@ class ResidentWePMBackend:
             return
         self._closed = True
         def dispose() -> None:
-            if self._runtime is not None and hasattr(self._runtime, "close"):
-                self._runtime.close()
-            self._runtime = None
+            try:
+                if self._runtime is not None and hasattr(self._runtime, "close"):
+                    self._runtime.close()
+            finally:
+                self._runtime = None
         try:
             self._worker.call(dispose)
         finally:

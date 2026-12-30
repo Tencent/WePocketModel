@@ -81,11 +81,7 @@ class _State:
         self.engine, self.root, self.output = engine, root, output
         self.batch = copy.deepcopy(batch if batch is not None else getattr(engine, "last_result", None))
         self.roots = list(dict.fromkeys([root, *sample_roots, output / "uploads"]))
-        crop_root = output / "roi_crops"
-        self.roi_roots = [crop_root] if not crop_root.is_symlink() and crop_root.resolve() == crop_root else []
-        roi_root = getattr(engine, "_roi_root", None)
-        if roi_root is not None:
-            self.roi_roots.append(Path(roi_root).resolve())
+        self.roi_roots: list[Path] = []
         self.roi_assets: dict[tuple[str, int, str], Path] = {}
         self.sample_roots = sample_roots
         self.uploads: dict[str, tuple[Path, Path]] = {}
@@ -105,11 +101,12 @@ class _State:
 
     def register_roi_assets(self) -> None:
         """Register only this batch's crops within explicit ROI storage roots."""
+        # Successful runs retire the previous temporary crop directory.
+        crop_root = self.output / "roi_crops"
+        self.roi_roots = [crop_root] if not crop_root.is_symlink() and crop_root.resolve() == crop_root else []
         roi_root = getattr(self.engine, "_roi_root", None)
         if roi_root is not None:
-            trusted = Path(roi_root).resolve()
-            if trusted not in self.roi_roots:
-                self.roi_roots.append(trusted)
+            self.roi_roots.append(Path(roi_root).resolve())
         registered = {}
         for pair in (self.batch or {}).get("pairs", []):
             pair_id = str(pair.get("id", ""))
@@ -228,17 +225,22 @@ class _State:
     def status(self) -> dict[str, Any]:
         with self.lock:
             return {"ok": True, "mode": "live" if self.engine is not None else "replay", "recorded_run": self.engine is None,
-                    "can_run": self.engine is not None, "busy": self.busy, "job_id": self.job,
+                    "can_run": self.engine is not None and not self.closed, "busy": self.busy, "job_id": self.job,
                     "has_result": isinstance(self.batch, dict), "last_error": self.last_error,
                     "schema_version": 1, "limits": {"upload_body_bytes": MAX_BODY, "image_bytes": MAX_IMAGE, "files_per_side": MAX_FILES}}
 
     def start(self, operation: str, work: Any) -> str | None:
-        if not self.task_lock.acquire(blocking=False):
-            return None
+        job_id = secrets.token_urlsafe(12)
         with self.lock:
-            self.busy, self.last_error, self.job = True, None, secrets.token_urlsafe(12)
-            job_id = self.job
-        self.emit("progress", {"stage": operation, "message": "Starting local inference", "job_id": job_id})
+            if self.closed or not self.task_lock.acquire(blocking=False):
+                return None
+            self.busy, self.last_error, self.job = True, None, job_id
+
+        def finish() -> None:
+            with self.lock:
+                self.busy = False
+                self.task_lock.release()
+                self.emit("idle", {"job_id": job_id, "busy": False})
 
         def worker() -> None:
             try:
@@ -271,13 +273,15 @@ class _State:
                     self.last_error = _safe_text(message, self.roots)
                 self.emit("error", {"job_id": job_id, "message": self.last_error})
             finally:
-                with self.lock:
-                    self.busy = False
-                self.task_lock.release()
-                self.emit("idle", {"job_id": job_id, "busy": False})
+                finish()
 
-        threading.Thread(target=worker, name="ui-triage-inference", daemon=True).start()
-        return str(job_id)
+        try:
+            self.emit("progress", {"stage": operation, "message": "Starting local inference", "job_id": job_id})
+            threading.Thread(target=worker, name="ui-triage-inference", daemon=True).start()
+        except Exception:
+            finish()
+            raise
+        return job_id
 
     def sample_dir(self, value: Any, default: str) -> Path:
         raw = str(value or default)
@@ -323,6 +327,9 @@ class _Server(ThreadingHTTPServer):
             with state.condition:
                 state.closed = True
                 state.condition.notify_all()
+                # The inference worker outlives its HTTP request. Drain it before
+                # the caller releases the engine and deletes temporary crops.
+                state.condition.wait_for(lambda: not state.busy)
         super().server_close()
 
 
