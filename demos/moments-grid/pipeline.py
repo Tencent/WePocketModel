@@ -1,4 +1,4 @@
-"""Core curation pipeline: burst clustering, two-stage funnel, constrained selection, 2-opt layout, captions."""
+"""Core curation pipeline: burst clustering, two-stage funnel, constrained selection, exact layout, captions."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import threading
 import time
 from dataclasses import dataclass
 from datetime import datetime
+from functools import lru_cache
 from typing import Any, Callable, Sequence
 
 import numpy as np
@@ -241,12 +242,38 @@ def _grid_edges(count: int) -> list[tuple[int, int]]:
         cols = 3
     edges: list[tuple[int, int]] = []
     for idx in range(count):
-        r, c = divmod(idx, cols)
+        c = idx % cols
         if c + 1 < cols and idx + 1 < count:
             edges.append((idx, idx + 1))
         if idx + cols < count:
             edges.append((idx, idx + cols))
     return edges
+
+
+@lru_cache(maxsize=8)
+def _free_orders(size: int) -> np.ndarray:
+    """One row per free slot. Columns prefer less displacement, then earlier photos."""
+    # Prefix each possible first rank to the smaller permutations, shifting
+    # ranks at or above it by one. This produces lexicographic order in blocks.
+    orders = np.zeros((1, 1), dtype=np.int8)
+    for n in range(2, size + 1):
+        first = np.arange(n, dtype=np.int8)[:, None, None]
+        block = np.empty((n, len(orders), n), dtype=np.int8)
+        block[:, :, :1] = first
+        block[:, :, 1:] = orders + (orders >= first)
+        orders = block.reshape(-1, n)
+    displacement = np.abs(orders - np.arange(size, dtype=np.int8)).sum(axis=1)
+    return orders[displacement.argsort(kind="stable")].T.copy()
+
+
+def _neighbor_cost(
+    a: str,
+    b: str,
+    photos_map: dict[str, dict[str, Any]],
+    sim_matrix: dict[str, dict[str, float]],
+) -> float:
+    same_category = photos_map[a]["category"] == photos_map[b]["category"]
+    return sim_matrix.get(a, {}).get(b, 0.0) + (0.15 if same_category else 0.0)
 
 
 def arrange_slots_2opt(
@@ -255,34 +282,28 @@ def arrange_slots_2opt(
     photos_map: dict[str, dict[str, Any]],
     sim_matrix: dict[str, dict[str, float]],
 ) -> list[dict[str, Any]]:
-    """Place locked slots, pick C-slot for 9-grid, sort by time, then run 2-opt swap optimization."""
+    """Minimize grid edge cost for a fixed selection. Keep the original public name."""
     count = len(chosen_ids)
-    slot_ids: list[str | None] = [None] * count
-    locked_indices: set[int] = set()
+    if count > max(VALID_GRID_SIZES):
+        raise ValueError("最多支持 9 格")
+    remaining = list(chosen_ids)
+    fixed: dict[int, str] = {}
+    for index, pid in locked_map.items():
+        if 0 <= index < count and pid in remaining:
+            fixed[index] = pid
+            remaining.remove(pid)
 
-    for slot_idx, pid in locked_map.items():
-        if 0 <= slot_idx < count and pid in chosen_ids:
-            slot_ids[slot_idx] = pid
-            locked_indices.add(slot_idx)
-
-    remaining = [pid for pid in chosen_ids if pid not in set(slot_ids)]
-
-    # 9-grid C-position selection if slot 4 is not locked.
-    fixed_for_opt = set(locked_indices)
-    if count == 9 and 4 not in locked_indices and remaining:
-        center_pid = sorted(
+    if count == 9 and 4 not in fixed:
+        fixed[4] = min(
             remaining,
             key=lambda pid: (
                 -(0.5 * photos_map[pid]["themeScore"] + 0.5 * photos_map[pid]["qualityScore"]),
                 -photos_map[pid]["sharpness"],
                 pid,
             ),
-        )[0]
-        slot_ids[4] = center_pid
-        remaining.remove(center_pid)
-        fixed_for_opt.add(4)
+        )
+        remaining.remove(fixed[4])
 
-    # Sort remaining unlocked photos chronologically to preserve narrative before 2-opt.
     remaining.sort(
         key=lambda pid: (
             photos_map[pid].get("takenAt") is None,
@@ -290,51 +311,114 @@ def arrange_slots_2opt(
             pid,
         )
     )
-    free_indices = [i for i in range(count) if slot_ids[i] is None]
-    for idx, pid in zip(free_indices, remaining, strict=True):
-        slot_ids[idx] = pid
+    free = [i for i in range(count) if i not in fixed]
+    if len(free) >= 2:
+        # The center is fixed on 3x3, so at most 8! assignments, independent of album size.
+        orders = _free_orders(len(free))
+        ids = remaining + list(fixed.values())
+        # Flat pair indices fit in int8 even on a 3x3 grid (9 * 9 - 1).
+        costs = np.array([_neighbor_cost(a, b, photos_map, sim_matrix) for a in ids for b in ids])
+        at: dict[int, int | np.ndarray] = dict(zip(free, orders, strict=True))
+        at.update({slot: i for i, slot in enumerate(fixed, start=len(free))})
+        energy = np.zeros(orders.shape[1])
+        for u, v in _grid_edges(count):
+            energy += costs[at[u] * count + at[v]]
+        # The pipeline stores similarities to four decimals. Ignore only summation noise.
+        best = np.round(energy, 12).argmin()
+        remaining = [remaining[i] for i in orders[:, best]]
 
-    edges = _grid_edges(count)
-    movable = [i for i in range(count) if i not in fixed_for_opt]
-
-    def energy(order: list[str]) -> float:
-        total = 0.0
-        for u, v in edges:
-            pu, pv = order[u], order[v]
-            cos = sim_matrix.get(pu, {}).get(pv, 0.0)
-            same_cat = 0.15 if photos_map[pu]["category"] == photos_map[pv]["category"] else 0.0
-            total += cos + same_cat
-        return total
-
-    final_order = [pid for pid in slot_ids if pid is not None]
-    if len(movable) >= 2 and edges:
-        best_e = energy(final_order)
-        improved = True
-        max_passes = 32
-        passes = 0
-        while improved and passes < max_passes:
-            improved = False
-            passes += 1
-            for a_i in range(len(movable)):
-                for b_i in range(a_i + 1, len(movable)):
-                    u, v = movable[a_i], movable[b_i]
-                    final_order[u], final_order[v] = final_order[v], final_order[u]
-                    cand_e = energy(final_order)
-                    if cand_e + 1e-6 < best_e:
-                        best_e = cand_e
-                        improved = True
-                    else:
-                        final_order[u], final_order[v] = final_order[v], final_order[u]
-
+    final = dict(fixed)
+    final.update(zip(free, remaining, strict=True))
     return [
         {
             "slotIndex": i,
-            "photoId": pid,
-            "locked": i in locked_indices,
+            "photoId": final[i],
+            "locked": locked_map.get(i) == final[i],
             "isCenter": (count == 9 and i == 4),
         }
-        for i, pid in enumerate(final_order)
+        for i in range(count)
     ]
+
+
+def _fit_grid(
+    photos_map: dict[str, dict[str, Any]],
+    locked_slots: Sequence[dict[str, Any]],
+    target: int,
+    groups: dict[str, list[str]],
+) -> tuple[int, dict[int, str], dict[str, list[str]]]:
+    """Try each size with only the locks that still fit. Explicit locks take precedence."""
+    for count in VALID_GRID_SIZES:
+        if count > target:
+            continue
+        locks: dict[int, str] = {}
+        for entry in locked_slots or ():
+            try:
+                idx = int(entry.get("slotIndex", -1))
+            except (TypeError, ValueError):
+                continue
+            pid = str(entry.get("photoId", ""))
+            if not 0 <= idx < count or idx in locks:
+                continue
+            if pid in photos_map and pid not in locks.values():
+                locks[idx] = pid
+        used = {photos_map[pid]["burstGroupId"] for pid in locks.values()}
+        available = {gid: members for gid, members in groups.items() if gid not in used}
+        if count <= len(locks) + len(available):
+            return count, locks, available
+    return 1, {}, {}  # No eligible photo or in-range lock: use the single-photo fallback.
+
+
+def _selection_pool(
+    photos_map: dict[str, dict[str, Any]],
+    available: dict[str, list[str]],
+    representatives: dict[str, str],
+    free: int,
+    portraits: int,
+) -> list[str]:
+    """Keep one representative per unlocked group. Use alternates only to restore feasibility."""
+
+    def portrait(pid: str) -> bool:
+        return photos_map[pid]["category"] == "portrait"
+
+    def rank(pid: str) -> tuple[float, float, str]:
+        p = photos_map[pid]
+        return -(0.6 * p["sharpness"] + 0.4 * p["themeScore"]), -p["sharpness"], pid
+
+    # Clamp the request before expanding the pool. An impossible quota alone
+    # must not promote unrelated burst members over valid representatives.
+    kinds = [{portrait(p) for p in ids} for ids in available.values()]
+    minimum = free - sum(False in options for options in kinds)
+    maximum = sum(True in options for options in kinds)
+    portraits = min(maximum, max(minimum, portraits))
+    needs = {True: portraits, False: free - portraits}
+    pool = {
+        gid: representatives[gid]
+        for gid, ids in available.items()
+        if representatives[gid] in ids
+    }
+    if all(sum(portrait(p) == kind for p in pool.values()) >= n for kind, n in needs.items()):
+        return sorted(pool.values())
+
+    # Recover groups whose representative was filtered out.
+    for gid, ids in available.items():
+        if gid not in pool:
+            pool[gid] = min(ids, key=rank)
+
+    # There are enough groups for all free slots, so only one kind can be short.
+    # Each mixed group can independently supply exactly one missing photo.
+    for kind, n in needs.items():
+        missing = n - sum(portrait(p) == kind for p in pool.values())
+        if missing <= 0:
+            continue
+        alternatives = []
+        for gid, pid in pool.items():
+            if portrait(pid) != kind:
+                matches = [p for p in available[gid] if portrait(p) == kind]
+                if matches:
+                    alternatives.append(min(matches, key=rank))
+        for pid in sorted(alternatives, key=rank)[:missing]:
+            pool[photos_map[pid]["burstGroupId"]] = pid
+    return sorted(pool.values())
 
 
 def select_and_arrange(
@@ -346,50 +430,71 @@ def select_and_arrange(
     portrait_quota: int,
     locked_slots: Sequence[dict[str, Any]],
 ) -> tuple[int, int, list[dict[str, Any]], list[dict[str, Any]]]:
-    """Constrained greedy selection + warnings + 2-opt layout."""
-    rep_ids = [g.representative_id for g in burst_groups if g.representative_id in photos_map]
-    pool_ids = [
-        pid
-        for pid in rep_ids
-        if photos_map[pid]["sharpness"] >= BLUR_THRESHOLD
-        and photos_map[pid]["excludePenalty"] < EXCLUDE_HARD_THRESHOLD
-    ]
-    if not pool_ids:
-        # Fallback: keep at least one highest scoring representative/photo
-        fallback_source = rep_ids or list(photos_map.keys())
-        best = sorted(
-            fallback_source,
+    """Constrained selection, a bounded one-photo refinement, then exact layout."""
+    representatives = {g.group_id: g.representative_id for g in burst_groups}
+    groups = {}
+    for group in burst_groups:
+        eligible = [
+            pid for pid in group.member_ids
+            if pid in photos_map
+            and photos_map[pid]["sharpness"] >= BLUR_THRESHOLD
+            and photos_map[pid]["excludePenalty"] < EXCLUDE_HARD_THRESHOLD
+        ]
+        if eligible:
+            groups[group.group_id] = eligible
+
+    target = int(requested_target or max(VALID_GRID_SIZES))
+    target_count = min(VALID_GRID_SIZES, key=lambda n: abs(n - target))
+    recommended_count, locked_map, available = _fit_grid(
+        photos_map, locked_slots, target_count, groups
+    )
+    if not requested_target:
+        target_count = recommended_count
+
+    def portrait(pid: str) -> bool:
+        return photos_map[pid]["category"] == "portrait"
+
+    def score(pid: str, selected: Sequence[str]) -> tuple[float, float]:
+        p = photos_map[pid]
+        row = sim_matrix.get(pid, {})
+        red = max(0.0, max((row.get(s, 0.0) for s in selected if s != pid), default=0.0))
+        value = compute_final_score(p["themeScore"], p["qualityScore"], red, p["excludePenalty"])
+        return value, red
+
+    chosen = list(locked_map.values())
+    locked_portraits = sum(map(portrait, chosen))
+    desired_quota = max(0, int(portrait_quota))
+    free = recommended_count - len(chosen)
+    needed = min(free, max(0, desired_quota - locked_portraits))
+    pool_ids = _selection_pool(photos_map, available, representatives, free, needed)
+    if not pool_ids and not chosen:
+        # Retain the single-photo fallback only when no eligible group or lock is available.
+        fallback = [pid for pid in representatives.values() if pid in photos_map] or list(photos_map)
+        pick = min(
+            fallback, key=lambda pid: (-score(pid, [])[0], -photos_map[pid]["sharpness"], pid)
+        )
+        pool_ids = [pick]
+
+    while len(chosen) < recommended_count:
+        need_portrait = sum(map(portrait, chosen)) < desired_quota
+        pick = min(
+            (pid for pid in pool_ids if pid not in chosen),
             key=lambda pid: (
-                -compute_final_score(
-                    photos_map[pid]["themeScore"],
-                    photos_map[pid]["qualityScore"],
-                    0.0,
-                    photos_map[pid]["excludePenalty"],
-                ),
+                portrait(pid) != need_portrait,
+                -score(pid, chosen)[0],
                 -photos_map[pid]["sharpness"],
                 pid,
             ),
-        )[0]
-        pool_ids = [best]
-
-    if not requested_target:
-        target_count = max((n for n in VALID_GRID_SIZES if n <= len(pool_ids)), default=1)
-    else:
-        target_count = int(requested_target)
-        if target_count not in VALID_GRID_SIZES:
-            target_count = min(VALID_GRID_SIZES, key=lambda n: abs(n - target_count))
-
-    recommended_count = max(
-        (n for n in VALID_GRID_SIZES if n <= min(target_count, len(pool_ids))),
-        default=1,
-    )
+        )
+        chosen.append(pick)
 
     warnings: list[dict[str, Any]] = []
     if recommended_count < target_count:
+        scenes = len(available) + len({photos_map[pid]["burstGroupId"] for pid in locked_map.values()})
         warnings.append(
             {
                 "code": "INSUFFICIENT_SCENES",
-                "message": f"当前仅检测到 {len(pool_ids)} 组可用独立场景",
+                "message": f"当前仅检测到 {scenes} 组可用独立场景",
                 "suggestedAction": {
                     "label": f"切换为 {recommended_count} 宫格",
                     "targetCount": recommended_count,
@@ -397,74 +502,7 @@ def select_and_arrange(
             }
         )
 
-    # Validate locked slots (unique slotIndex < recommended_count and unique photoId)
-    locked_map: dict[int, str] = {}
-    used_locked_ids: set[str] = set()
-    for entry in locked_slots or ():
-        s_idx = int(entry.get("slotIndex", -1))
-        pid = str(entry.get("photoId", ""))
-        if (
-            0 <= s_idx < recommended_count
-            and pid in photos_map
-            and s_idx not in locked_map
-            and pid not in used_locked_ids
-        ):
-            locked_map[s_idx] = pid
-            used_locked_ids.add(pid)
-
-    chosen: list[str] = list(locked_map.values())
-    chosen_groups: set[str] = {photos_map[pid]["burstGroupId"] for pid in chosen}
-
-    locked_portraits = sum(1 for pid in chosen if photos_map[pid]["category"] == "portrait")
-    available_portrait_groups = {
-        photos_map[pid]["burstGroupId"]
-        for pid in pool_ids
-        if photos_map[pid]["category"] == "portrait"
-    } | {
-        photos_map[pid]["burstGroupId"]
-        for pid in chosen
-        if photos_map[pid]["category"] == "portrait"
-    }
-    max_possible_portraits = min(recommended_count, len(available_portrait_groups))
-    desired_quota = max(0, int(portrait_quota))
-    effective_quota = max(locked_portraits, min(desired_quota, max_possible_portraits))
-
-    def redundancy_against(pid: str, selected: Sequence[str]) -> float:
-        if not selected:
-            return 0.0
-        row = sim_matrix.get(pid, {})
-        return max(0.0, max(row.get(sel, 0.0) for sel in selected))
-
-    while len(chosen) < recommended_count:
-        candidates = [
-            pid for pid in pool_ids if photos_map[pid]["burstGroupId"] not in chosen_groups
-        ]
-        if not candidates:
-            break
-
-        scored: list[tuple[float, float, str]] = []
-        for pid in candidates:
-            p = photos_map[pid]
-            red = redundancy_against(pid, chosen)
-            fscore = compute_final_score(
-                p["themeScore"], p["qualityScore"], red, p["excludePenalty"]
-            )
-            scored.append((fscore, p["sharpness"], pid))
-        scored.sort(key=lambda item: (-item[0], -item[1], item[2]))
-
-        cur_portraits = sum(1 for pid in chosen if photos_map[pid]["category"] == "portrait")
-        need_portrait = cur_portraits < effective_quota
-        # Prefer matching portrait/non-portrait parity so portrait quota is respected tightly.
-        preferred = [
-            item
-            for item in scored
-            if (photos_map[item[2]]["category"] == "portrait") == need_portrait
-        ]
-        pick = (preferred[0] if preferred else scored[0])[2]
-        chosen.append(pick)
-        chosen_groups.add(photos_map[pick]["burstGroupId"])
-
-    actual_portraits = sum(1 for pid in chosen if photos_map[pid]["category"] == "portrait")
+    actual_portraits = sum(map(portrait, chosen))
     if locked_portraits > desired_quota:
         warnings.append(
             {
@@ -476,10 +514,13 @@ def select_and_arrange(
                 },
             }
         )
-    elif actual_portraits < desired_quota:
+    elif actual_portraits != desired_quota:
         warnings.append(
             {
-                "code": "INSUFFICIENT_PORTRAITS",
+                "code": (
+                    "INSUFFICIENT_PORTRAITS" if actual_portraits < desired_quota
+                    else "INSUFFICIENT_NON_PORTRAITS"
+                ),
                 "message": f"人像配额 {desired_quota} 张，当前可排 {actual_portraits} 张",
                 "suggestedAction": {
                     "label": f"调整为 {actual_portraits} 张",
@@ -490,14 +531,63 @@ def select_and_arrange(
 
     slots = arrange_slots_2opt(chosen, locked_map, photos_map, sim_matrix)
 
-    # Update final redundancyPenalty & finalScore for every photo relative to chosen set.
-    selected_set = [s["photoId"] for s in slots]
+    # Adding a similar photo can lower *other* photos' final scores too. Re-score
+    # the whole set for each legal single replacement, never all album subsets.
+    def total(values: list[float]) -> float:
+        return round(math.fsum(values), 12)
+
+    def displayed_total(ids: list[str]) -> float:
+        return math.fsum(round(score(pid, ids)[0], 4) for pid in ids)
+
+    best, best_score = chosen, total([score(pid, chosen)[0] for pid in chosen])
+    replaceable: dict[bool, list[int]] = {False: [], True: []}
+    # For one photo the greedy choice already maximizes the final score.
+    if len(chosen) > 1:
+        for i in range(len(locked_map), len(chosen)):
+            replaceable[portrait(chosen[i])].append(i)
+
+    # Removing a photo leaves the same set for every possible replacement.
+    # Cache its internal redundancies, then compare only the incoming photo.
+    kept: dict[int, tuple[list[str], dict[str, float]]] = {}
+    for candidate in pool_ids:
+        indices = replaceable[portrait(candidate)]
+        if candidate in chosen or not indices:
+            continue
+        for i in indices:
+            if i not in kept:
+                rest = chosen[:i] + chosen[i + 1:]
+                kept[i] = rest, {pid: score(pid, rest)[1] for pid in rest}
+            rest, internal = kept[i]
+            values = [score(candidate, rest)[0]]
+            for pid, red in internal.items():
+                p = photos_map[pid]
+                added = sim_matrix.get(pid, {}).get(candidate, 0.0)
+                values.append(compute_final_score(
+                    p["themeScore"], p["qualityScore"], max(red, added), p["excludePenalty"]
+                ))
+            value = total(values)
+            if value > best_score:
+                best = chosen.copy()
+                best[i] = candidate
+                best_score = value
+
+    if best != chosen and displayed_total(best) >= displayed_total(chosen):
+
+        def energy(layout: list[dict[str, Any]]) -> float:
+            ids = [s["photoId"] for s in layout]
+            return math.fsum(
+                _neighbor_cost(ids[u], ids[v], photos_map, sim_matrix)
+                for u, v in _grid_edges(len(ids))
+            )
+
+        # Only lay out the best proposal, and keep it only if adjacency doesn't get worse.
+        alternative = arrange_slots_2opt(best, locked_map, photos_map, sim_matrix)
+        if round(energy(alternative), 12) <= round(energy(slots), 12):
+            slots = alternative
+
+    selected = [s["photoId"] for s in slots]
     for pid, p in photos_map.items():
-        others = [o for o in selected_set if o != pid]
-        red = redundancy_against(pid, others)
-        fscore = compute_final_score(
-            p["themeScore"], p["qualityScore"], red, p["excludePenalty"]
-        )
+        fscore, red = score(pid, selected)
         p["redundancyPenalty"] = round(red, 4)
         p["finalScore"] = round(fscore, 4)
 
@@ -736,15 +826,11 @@ def curate_session(
     choice_state = "请判断这张照片最主要的内容类别。"
     choice_instructions = "根据照片主体选择最贴切的一个类别。"
 
-    categories: dict[str, tuple[str, str]] = {}  # id -> (category, source)
+    # An exact duplicate can be selected as a burst alternate. Share the
+    # verified category by image content, but keep manual overrides per ID.
+    verified_categories: dict[str, str] = {}
     score_probs_map: dict[str, list[float]] = {}
     quality_map: dict[str, float] = {}
-
-    for pid in [p.id for p in selected_stored]:
-        if pid in session.manual_categories:
-            categories[pid] = (session.manual_categories[pid], "manual")
-        else:
-            categories[pid] = (zero_shot_info[pid][0], "embedding")
 
     for idx, pid in enumerate(score_target_ids, start=1):
         _check_cancel(cancel_event)
@@ -756,10 +842,8 @@ def curate_session(
         if pid not in session.manual_categories:
             top1_cat, margin = zero_shot_info[pid]
             if margin < AMBIGUOUS_MARGIN:
-                cached_choice = rec.get("category_choice")
-                if cached_choice in CATEGORY_ANCHORS:
-                    categories[pid] = (cached_choice, "decision_choice")
-                else:
+                choice = verified_categories.get(photo.sha256) or rec.get("category_choice")
+                if choice not in CATEGORY_ANCHORS:
                     img_bytes = photo.read_full_bytes()
                     choice_probs, _ = backend.decide_choice(
                         img_bytes,
@@ -768,10 +852,10 @@ def curate_session(
                         CATEGORY_CHOICE_CRITERIA,
                         cancel_event=cancel_event,
                     )
-                    best_cat = max(choice_probs.items(), key=lambda kv: kv[1])[0]
-                    categories[pid] = (best_cat, "decision_choice")
-                    rec["category_choice"] = best_cat
+                    choice = max(choice_probs.items(), key=lambda kv: kv[1])[0]
+                    rec["category_choice"] = choice
                     cache.set_image_cache(backend.fingerprint, photo.sha256, rec)
+                verified_categories[photo.sha256] = choice
 
         # Step 2b: Theme & quality score evaluation
         cached_score = cache.get_score_cache(backend.fingerprint, photo.sha256, theme_norm_key)
@@ -810,23 +894,24 @@ def curate_session(
             }
         )
 
-    # Populate non-representative burst members & out-of-window photos from their group rep.
+    # Estimate all remaining representatives first. An alternate can now be
+    # selected even when it precedes its representative in the request.
+    for pid in reps_sorted[window_size:]:
+        photo = session.photos[pid]
+        q_est = max(0.05, min(0.95, 0.5 * photo.sharpness + 0.5 * theme_score_map[pid]))
+        quality_map[pid] = round(q_est, 4)
+        score_probs_map[pid] = [0.05, 0.1, 0.35, 0.35, 0.15]
+
     for photo in selected_stored:
         pid = photo.id
-        if pid in score_probs_map:
+        rep_id = group_by_photo[pid].representative_id
+        if pid == rep_id:
             continue
-        group = group_by_photo[pid]
-        rep_id = group.representative_id
-        if rep_id in score_probs_map:
-            rep_sharp = max(0.05, session.photos[rep_id].sharpness)
-            ratio = min(1.0, photo.sharpness / rep_sharp)
-            base_q = quality_map[rep_id] * (0.85 + 0.15 * ratio)
-            score_probs_map[pid] = list(score_probs_map[rep_id])
-            quality_map[pid] = round(max(0.0, min(1.0, base_q)), 4)
-        else:
-            q_est = max(0.05, min(0.95, 0.5 * photo.sharpness + 0.5 * theme_score_map[pid]))
-            quality_map[pid] = round(q_est, 4)
-            score_probs_map[pid] = [0.05, 0.1, 0.35, 0.35, 0.15]
+        rep_sharp = max(0.05, session.photos[rep_id].sharpness)
+        ratio = min(1.0, photo.sharpness / rep_sharp)
+        base_q = quality_map[rep_id] * (0.85 + 0.15 * ratio)
+        score_probs_map[pid] = list(score_probs_map[rep_id])
+        quality_map[pid] = round(max(0.0, min(1.0, base_q)), 4)
 
     decide_seconds = round(time.monotonic() - decide_start, 2)
 
@@ -845,7 +930,12 @@ def curate_session(
     for photo in selected_stored:
         pid = photo.id
         group = group_by_photo[pid]
-        cat, cat_src = categories[pid]
+        if pid in session.manual_categories:
+            cat, cat_src = session.manual_categories[pid], "manual"
+        elif photo.sha256 in verified_categories:
+            cat, cat_src = verified_categories[photo.sha256], "decision_choice"
+        else:
+            cat, cat_src = zero_shot_info[pid][0], "embedding"
         photos_map[pid] = {
             "id": pid,
             "filename": photo.filename,
