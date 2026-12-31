@@ -8,15 +8,17 @@ WePM instance and keeps it resident in memory so ``embed()``, ``decide()``, and
 from __future__ import annotations
 
 import hashlib
+import inspect
 import math
 import queue
 import sys
 import threading
 import time
+from contextlib import contextmanager
+from contextvars import Context, ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
-
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 INFERENCE_DIR = REPO_ROOT / "inference"
@@ -26,6 +28,67 @@ def _ensure_inference_on_path() -> None:
     path_str = str(INFERENCE_DIR)
     if path_str not in sys.path:
         sys.path.insert(0, path_str)
+
+
+@dataclass
+class _FeatureScope:
+    cache: dict | None
+
+
+_page_features: ContextVar[_FeatureScope | None] = ContextVar("page_features", default=None)
+
+
+@contextmanager
+def reuse_page_features():
+    """Limit MLX feature reuse to the current ask, including nested or concurrent calls."""
+    scope = _FeatureScope({})
+    token = _page_features.set(scope)
+    try:
+        yield
+    finally:
+        _page_features.reset(token)
+        # A copied context can outlive ask(). Invalidate its reference too.
+        scope.cache = None
+
+
+def _page_runtime(runtime: type) -> type:
+    """Adapt the bundled MLX runtime without changing the shared checkpoint code."""
+    method = getattr(runtime, "_vision_features", None)
+    if not inspect.isfunction(method):
+        return runtime
+    try:
+        params = inspect.signature(method).parameters
+    except (TypeError, ValueError):
+        return runtime
+    if tuple(params) != ("self", "pixels", "grid") or any(
+        p.kind != inspect.Parameter.POSITIONAL_OR_KEYWORD or p.default is not inspect.Parameter.empty
+        for p in params.values()
+    ):
+        return runtime
+
+    class PageRuntime(runtime):
+        def _vision_features(self, pixels, grid):
+            scope = _page_features.get()
+            features = scope.cache if scope is not None else None
+            if features is None:
+                return super()._vision_features(pixels, grid)
+
+            # Only the vision tower is prompt-independent. MGVB must run for every request.
+            try:
+                digest = hashlib.sha256(memoryview(pixels)).digest()
+                key = (
+                    id(self), tuple(grid.shape), str(grid.dtype), grid.tobytes(),
+                    tuple(pixels.shape), str(pixels.dtype), digest,
+                )
+            except (AttributeError, BufferError, TypeError, ValueError):
+                return super()._vision_features(pixels, grid)
+            if key not in features:
+                if len(features) == 4:  # Bound retention to the default shortlist size.
+                    features.pop(next(iter(features)))
+                features[key] = super()._vision_features(pixels, grid)
+            return features[key]
+
+    return PageRuntime
 
 
 class _SingleThreadWorker:
@@ -154,7 +217,7 @@ class ResidentWePMBackend:
                 kwargs: dict[str, Any] = {"dtype": mx.bfloat16}
                 if mlx_quantize_bits is not None:
                     kwargs["quantize_bits"] = int(mlx_quantize_bits)
-                return WePMRuntime(str(mlx_dir), **kwargs)
+                return _page_runtime(WePMRuntime)(str(mlx_dir), **kwargs)
 
             self._runtime = self._mlx_worker.run(_load_mlx)
             backend_name = "mlx"
@@ -238,6 +301,12 @@ class ResidentWePMBackend:
 
     def _call(self, fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
         if self._mlx_worker is not None:
+            scope = _page_features.get()
+            if scope is not None and scope.cache is not None and fn != self._runtime.embed:
+                # Calls from different asks can interleave on this shared worker.
+                ctx = Context()
+                ctx.run(_page_features.set, scope)
+                return self._mlx_worker.run(ctx.run, fn, *args, **kwargs)
             return self._mlx_worker.run(fn, *args, **kwargs)
         return fn(*args, **kwargs)
 

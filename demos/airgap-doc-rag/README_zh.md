@@ -179,7 +179,7 @@ python demos/airgap-doc-rag/app.py eval \
   --json-out output/airgap_doc_rag_eval.json \
   --html-out output/airgap_doc_rag_report.html
 
-# 3. 运行离线单元测试（7/7，无需 GPU 或模型权重）
+# 3. 运行离线单元测试（无需 GPU 或模型权重）
 python -m unittest discover -s demos/airgap-doc-rag/tests -v
 ```
 
@@ -202,6 +202,7 @@ Answer:  10.88.10.10 是企业内网 AI 主服务器（主力运行）的 IP 地
 ### 本地缓存与临时数据目录
 
 - **多区域向量缓存**：默认按页面图片 SHA-256 缓存在 `~/.cache/wepm-airgap-doc-rag/`（可用 `--index-cache <目录>` 自定义，删除该目录即可清空重建）。
+- 在支持的 MLX 运行时中，单次问答最多同时复用 4 张页图的视觉编码结果。每个提示仍独立完成视觉压缩和模型判断。问答结束即释放特征。
 - **上传文档临时文件**：Web 端上传的 PDF/PPTX/图片拆页保存在进程级临时目录，`serve` 退出时自动清理。
 
 > **未实测的可选路径**：`app.py` 同时按官方接口支持 `WePocketModel1.0-4B`、CPU `GGUF`（`--device cpu --gguf-variant q4`）与 `--mlx-quantize-bits 4`，这三项在本次提交中未在实机单独完成完整基准测试。
@@ -234,7 +235,8 @@ demos/airgap-doc-rag/
 │   ├── generate_sample_deck.py         # 复现 sample_docs/ 的高可读性幻灯片生成脚本
 │   └── generate_sample_office_docs.py  # 生成标准 OOXML .pptx、.pdf 与裁剪图脚本
 └── tests/
-    └── test_pipeline.py                # 7 项离线单元测试（多视图缓存、流式接口、前置校验与 MLX 识别）
+    ├── test_page_features.py           # MLX 视觉特征复用与请求隔离
+    └── test_pipeline.py                # 多视图缓存、流式接口、前置校验与 MLX 识别
 ```
 
 ## 双端实测指标对比（`WePocketModel1.0-2B` BF16）
