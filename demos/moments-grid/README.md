@@ -43,7 +43,9 @@ Click **`智能选片`** to start streaming SSE curation progress (cancellable a
 ![45-photo scrollable selector and intent controls](docs/02_select_intent.jpg)
 
 ### 3. Photo Layout & Live `Embed` Inspection
-The app groups burst shots, downranks blurry or unwanted photos, and swaps tiles to reduce visual repetition between neighbors. In a 3×3 grid, the fifth photo occupies the center slot.
+The Python server counts locks before choosing a grid size. It prefers one representative per burst and can use another clear, non-excluded shot to fill the grid or meet the closest feasible portrait count. When a burst falls outside the scoring window, its other shots inherit the representative’s estimate regardless of selection order. Explicit locks take priority. If nothing qualifies, the single-photo fallback still applies.
+
+Selection is heuristic. After the greedy pass, the server considers one replacement. It accepts a higher total score only if the best layout costs no more. **For a fixed selection**, it keeps locks and the 3×3 center choice in place and minimizes the sum of cosine similarity plus 0.15 for matching categories across horizontal and vertical neighbors. At most 8! layouts are possible. Ties favor less movement from chronological order.
 - **Drag and drop** any unlocked tile to swap positions (full Undo history supported).
 - The right-side **`Embed`** tab shows the collapsed burst groups and their cosine similarities and normalized theme score histogram.
 
@@ -171,7 +173,7 @@ The cache reuses image embeddings across requests. Suitability scores are cached
 
 ## Automated Tests & Sample Utilities
 
-All 12 unit and HTTP/SSE integration tests run without model weights:
+The unit and HTTP/SSE integration tests run without model weights. They include an exhaustive layout reference for all five grid sizes.
 
 ```bash
 python -m unittest discover -s demos/moments-grid/tests -v
@@ -198,7 +200,7 @@ demos/moments-grid/
 ├── app.py                     # CLI entry & stdlib HTTP/SSE server
 ├── wepm_backend.py            # Transformers / GGUF / Mock / MLX(reserved) adapters
 ├── media.py                   # EXIF transpose, sharpness, thumbnails, contact sheets
-├── pipeline.py                # Clustering, funnel, selection, 2-opt layout, captions
+├── pipeline.py                # Clustering, funnel, selection, exact layout, captions
 ├── cache_store.py             # Memory + .cache/ disk cache & session lifecycle
 ├── export_pack.py             # 01–09 ordered ZIP bundle builder
 ├── scripts/prepare_samples.py # Sample resizing, EXIF stripping & validation
