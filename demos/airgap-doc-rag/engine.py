@@ -37,6 +37,8 @@ from typing import Any, Callable
 import numpy as np
 from PIL import Image
 
+from wepm_backend import reuse_page_features
+
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".heic", ".heif"}
 OFFICE_EXTENSIONS = {".pptx", ".ppt", ".odp", ".docx", ".doc"}
 PDF_EXTENSION = ".pdf"
@@ -1023,6 +1025,7 @@ class AirGapDocRAG:
             raise ValueError(f"Page {page_num} not found.")
         return match
 
+    @reuse_page_features()
     def ask(
         self,
         query: str,

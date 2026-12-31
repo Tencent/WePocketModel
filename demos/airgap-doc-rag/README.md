@@ -179,7 +179,7 @@ python demos/airgap-doc-rag/app.py eval \
   --json-out output/airgap_doc_rag_eval.json \
   --html-out output/airgap_doc_rag_report.html
 
-# 3. Run offline unit tests (7/7, no GPU or model weights required)
+# 3. Run offline unit tests (no GPU or model weights required)
 python -m unittest discover -s demos/airgap-doc-rag/tests -v
 ```
 
@@ -202,6 +202,7 @@ Answer:  10.88.10.10 is the primary on-premise AI server IP in the isolated intr
 ### Local Cache & Temporary Files
 
 - **Vector index cache:** Stored under `~/.cache/wepm-airgap-doc-rag/` keyed by SHA-256 of page images (override with `--index-cache <dir>`; delete the folder to reset).
+- On compatible MLX runtimes, one question can reuse vision encoder outputs for up to four page images at a time. Visual compression and model decisions still run for each prompt. The features are discarded when the question finishes.
 - **Uploaded files:** Rasterized into a process-scoped temporary directory that is automatically deleted when `serve` exits.
 
 > **Untested optional paths:** `app.py` also accepts `WePocketModel1.0-4B`, CPU `GGUF` (`--device cpu --gguf-variant q4`), and `--mlx-quantize-bits 4`; these reuse official runtime interfaces and were not benchmarked on hardware in this submission.
@@ -234,7 +235,8 @@ demos/airgap-doc-rag/
 │   ├── generate_sample_deck.py         # Reproducible slide generator
 │   └── generate_sample_office_docs.py  # Reproducible OOXML .pptx, .pdf & crop generator
 └── tests/
-    └── test_pipeline.py                # 7 offline unit tests (cache, recall, stream, preflight & MLX)
+    ├── test_page_features.py           # MLX feature reuse and request isolation
+    └── test_pipeline.py                # Cache, recall, streaming, preflight and MLX
 ```
 
 ## Verified Dual-Platform Results (`WePocketModel1.0-2B` BF16)
