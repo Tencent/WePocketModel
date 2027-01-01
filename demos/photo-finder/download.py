@@ -16,7 +16,14 @@ class _TqdmToProgress:
 
     def __init__(self, **kwargs):
         self._total = kwargs.get("total") or None
-        self._done = 0
+        self._done = int(kwargs.get("initial") or 0)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+        return False
 
     def update(self, n=1):
         self._done += int(n)
@@ -29,6 +36,12 @@ class _TqdmToProgress:
         pass
 
     def set_description(self, desc):
+        pass
+
+    def set_postfix_str(self, s, refresh=True):
+        pass
+
+    def set_postfix(self, *args, **kwargs):
         pass
 
 
